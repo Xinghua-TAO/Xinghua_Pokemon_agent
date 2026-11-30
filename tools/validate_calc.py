@@ -6,7 +6,10 @@ Booster Energy as the battle goes, and for every direct attack predicts a
 damage range with our calculator. A prediction passes when the real damage
 (percent of max HP, as the log reports it) falls inside the predicted range
 (+-1 point for rounding). Hits with a critical, a missing set, or effects we
-do not track are skipped and counted.
+do not track are skipped and counted. Screens, terrain and weather set during
+a turn and Helping Hand count from the moment the log shows them (before
+2026-11-30 this tool missed them, which caused most of its "failures").
+--ext also applies the v3-only calculator mechanics (Pixilate, Sacred Sword...).
 
     python -m tools.validate_calc [logs/raw/*.jsonl ...]
 """
@@ -31,7 +34,7 @@ def _ident(token: str) -> tuple[str, str] | None:
     return (m.group(1), m.group(2)) if m else None
 
 
-def validate(path: Path, book: CardBook, verbose: bool) -> tuple[int, int, int]:
+def validate(path: Path, book: CardBook, verbose: bool, ext: bool = False) -> tuple[int, int, int]:
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     decisions = [r for r in rows if r.get("kind") == "decision" and r.get("phase") == "moving"]
     if not decisions:
@@ -61,10 +64,38 @@ def validate(path: Path, book: CardBook, verbose: bool) -> tuple[int, int, int]:
             mon.item = ""
         return mon
 
+    helped: set = set()  # Helping Hand targets this turn
+
+    def track_field(p: list[str]) -> bool:
+        """Screens / terrain / weather / Helping Hand lines, wherever they appear."""
+        nonlocal terrain, weather
+        tag = p[1] if len(p) > 1 else ""
+        if tag == "-sidestart" and len(p) > 3:
+            side_screens[p[2][:2]].add(species_key(p[3].replace("move: ", "")))
+        elif tag == "-sideend" and len(p) > 3:
+            side_screens[p[2][:2]].discard(species_key(p[3].replace("move: ", "")))
+        elif tag == "-fieldstart" and len(p) > 2:
+            terrain = species_key(p[2].replace("move: ", "")).replace("terrain", "") or None
+        elif tag == "-fieldend":
+            terrain = None
+        elif tag == "-weather" and len(p) > 2:
+            weather = {"sunnyday": "sun", "raindance": "rain", "sandstorm": "sand", "snow": "snow"}.get(
+                species_key(p[2]))
+        elif tag == "-singleturn" and len(p) > 3 and "Helping Hand" in p[3]:
+            helped.add(_ident(p[2]))
+        else:
+            return False
+        return True
+
     i = 0
     while i < len(log):
         parts = log[i].split("|")
         tag = parts[1] if len(parts) > 1 else ""
+        if tag == "turn":
+            helped.clear()
+        if track_field(parts):
+            i += 1
+            continue
         if tag in ("switch", "drag") and len(parts) > 4:
             key = _ident(parts[2])
             species_of[key] = parts[3].split(",")[0]
@@ -111,6 +142,7 @@ def validate(path: Path, book: CardBook, verbose: bool) -> tuple[int, int, int]:
                 j += 1
             block = [line.split("|") for line in log[i + 1:j]]
             crit = any(len(p) > 1 and p[1] == "-crit" for p in block)
+            sash = any(len(p) > 3 and p[1] == "-enditem" and p[3] in ("Focus Sash",) for p in block)
             direct = [p for p in block if len(p) > 3 and p[1] == "-damage" and "[from]" not in "|".join(p[4:])]
             n_hit = len({_ident(p[2]) for p in direct})
             gradable = move.get("cat") in ("Physical", "Special") and not move.get("multihit")
@@ -126,6 +158,8 @@ def validate(path: Path, book: CardBook, verbose: bool) -> tuple[int, int, int]:
             for p in block:
                 if len(p) < 3:
                     continue
+                if track_field(p):
+                    continue
                 key = _ident(p[2]) if p[1].startswith("-") else None
                 if p[1] == "-damage" and len(p) > 3 and "[from]" not in "|".join(p[4:]) and key not in graded:
                     graded.add(key)
@@ -133,14 +167,14 @@ def validate(path: Path, book: CardBook, verbose: bool) -> tuple[int, int, int]:
                     after = 100.0 * int(m.group(1)) / int(m.group(2)) if m else 0.0
                     before = hp_pct.get(key, 100.0)
                     attacker, defender = mon_for(attacker_key), mon_for(key)
-                    if not gradable or crit or attacker is None or defender is None or after == 0:
+                    if not gradable or crit or sash or attacker is None or defender is None or after == 0:
                         skipped += 1
                     else:
                         screens = side_screens.get(key[0], set())
                         side = Side(reflect="reflect" in screens, light_screen="lightscreen" in screens,
                                     aurora_veil="auroraveil" in screens)
                         result = damage(attacker, defender, move_id, Field(weather=weather, terrain=terrain, ruin=ruin),
-                                        side, spread=spread)
+                                        side, spread=spread, bp_mult=1.5 if attacker_key in helped else 1.0, ext=ext)
                         dealt = before - after
                         lo, hi = 100 * result.lo / defender.max_hp, 100 * result.hi / defender.max_hp
                         ok = lo - 1.5 <= dealt <= hi + 1.5
@@ -171,7 +205,7 @@ def main() -> None:
     total = [0, 0, 0]
     for path in paths:
         print(path.name[:70])
-        result = validate(path, book, verbose="-v" in sys.argv)
+        result = validate(path, book, verbose="-v" in sys.argv, ext="--ext" in sys.argv)
         total = [a + b for a, b in zip(total, result)]
     print(f"\npassed {total[0]}, failed {total[1]}, skipped {total[2]} (crits, multi-hit, KOs, unknown sets)")
 

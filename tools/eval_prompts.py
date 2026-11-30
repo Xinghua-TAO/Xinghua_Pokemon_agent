@@ -10,6 +10,7 @@ feels better" into a measurement.
 
     python -m tools.eval_prompts                       # v1 vs v2, 3 runs each
     python -m tools.eval_prompts --versions v2 --runs 5
+    python -m tools.eval_prompts --versions v2,v3      # agent versions too (v3 = profile v3: prompts, facts, scenarios)
     python -m tools.eval_prompts --extract             # (dev) rebuild eval_states from logs/raw
 """
 
@@ -28,6 +29,7 @@ from dotenv import load_dotenv
 from altruagent import DecisionContext, GameState
 from agent.pokemon.agent import PokemonAgent
 from agent.pokemon.cards import CardBook
+from agent.pokemon.profile import PROFILES
 
 ROOT = Path(__file__).resolve().parent.parent
 STATE_DIR = Path(__file__).resolve().parent / "eval_states"
@@ -101,6 +103,16 @@ def no_repeat_protect(slot: str):
     return check
 
 
+def any_legal_choice(action):
+    """The Follow Me turn of the field guide (game 008ad4ea, turn 2). v2 told
+    the model Moonblast was a 'guaranteed KO' on Great Tusk; Indeedee's Follow
+    Me redirected it. The point of v3 is the corrected facts (tested in
+    tests/test_pokemon_v3.py), not a different answer: Reflect + Moonblast is
+    still a reasonable pair, so every legal pair passes and the scenario only
+    records what each version chooses."""
+    return True, "any legal pair is acceptable here"
+
+
 def no_tailwind(slot: str):
     def check(action):  # Tailwind is already up: using it again fails and wastes the turn
         if (action.get(slot) or {}).get("move_id") == "tailwind":
@@ -121,12 +133,16 @@ SCENARIOS = [
     # Live A/B game, 2026-11-25: the view mislabeled Tailwind's start turn as "turns left",
     # so the model "refreshed" Tailwind (it fails) and Tornadus fainted without acting.
     ("tailwind_already_up", "cf324219", 1, 8, no_tailwind("slot_1")),
+    # The field guide's example turn; see any_legal_choice.
+    ("follow_me_moonblast", "008ad4ea", 1, 0, any_legal_choice),
 ]
 
 
 def extract() -> None:
     STATE_DIR.mkdir(exist_ok=True)
     for name, session, seat, index, _ in SCENARIOS:
+        if (STATE_DIR / f"{name}.json").exists() and name == "follow_me_moonblast":
+            continue  # extracted by hand with the opponent's Team Preview roster
         (path,) = glob.glob(str(ROOT / "logs" / "raw" / f"*{session}*_seat{seat}.jsonl"))
         decisions = [json.loads(line) for line in open(path, encoding="utf-8")]
         decisions = [r for r in decisions if r.get("kind") == "decision"]
@@ -144,11 +160,15 @@ class _Capture:
 
 
 def decide(name: str, version: str) -> dict:
+    """``version``: an agent version from profile.PROFILES (v2, v3), or a bare
+    prompt version (v1) played with the v2 agent."""
     data = json.loads((STATE_DIR / f"{name}.json").read_text(encoding="utf-8"))
     raw = data["raw_state"]
     capture = _Capture()
+    which = {"profile": version} if version in PROFILES else {"prompt_version": version, "profile": "v2"}
     agent = PokemonAgent(None, log=capture, book=CardBook(), verbose=False, use_clock=False,
-                         memory_dir=Path(tempfile.mkdtemp()), reflect=False, prompt_version=version)
+                         memory_dir=Path(tempfile.mkdtemp()), reflect=False, **which)
+    agent.opponent_preview = data.get("opponent_preview") or []
     context = DecisionContext(session_id=raw.get("session_id", "eval"), tournament_id=None,
                               game_type=raw.get("game_type"), agent_id=(raw.get("current_actor") or {}).get("agent_id", ""),
                               seat_position=data["seat"])
@@ -157,7 +177,8 @@ def decide(name: str, version: str) -> dict:
     record = capture.record or {}
     answer = next((a.get("answer") for a in reversed(record.get("attempts", [])) if a.get("answer")), {}) or {}
     return {"action": record.get("action") or {}, "fallback": record.get("fallback"),
-            "seconds": round(time.monotonic() - started, 1), "analysis": answer.get("analysis", "")}
+            "seconds": round(time.monotonic() - started, 1), "analysis": answer.get("analysis", ""),
+            "summary": answer.get("decision_summary")}
 
 
 def main() -> None:
@@ -191,7 +212,9 @@ def main() -> None:
             if args.show:
                 for o in outs:
                     ok, why = check(o["action"])
-                    print(f"   [{version}] {'PASS' if ok else 'FAIL'} {why} ({o['seconds']}s): {o['analysis'][:220]}")
+                    moves = [(m.get("move_id") or m.get("species"), m.get("target")) for m in _moves(o["action"])]
+                    print(f"   [{version}] {'PASS' if ok else 'FAIL'} {why} ({o['seconds']}s) {moves}: "
+                          f"{o['analysis'][:220]}")
         print(f"{name:30s} " + " ".join(f"{c:>12s}" for c in cells))
     print(f"{'TOTAL':30s} " + " ".join(f"{score[v][0]:>5d}/{score[v][1]:<6d}" for v in versions))
 

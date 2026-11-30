@@ -579,6 +579,26 @@
    "Protect"
   ]
  },
+ "vgc-pelipper": {
+  "card_id": "vgc-pelipper",
+  "species": "Pelipper",
+  "item": "Damp Rock",
+  "ability": "Drizzle",
+  "nature": "Modest",
+  "level": 50,
+  "evs": {
+   "hp": 252,
+   "spa": 252,
+   "spd": 4
+  },
+  "ivs": {},
+  "moves": [
+   "Hurricane",
+   "Weather Ball",
+   "Tailwind",
+   "Protect"
+  ]
+ },
  "vgc-porygon2": {
   "card_id": "vgc-porygon2",
   "species": "Porygon2",
@@ -639,6 +659,26 @@
    "Fake Out",
    "Will-O-Wisp",
    "Taunt"
+  ]
+ },
+ "vgc-salamence": {
+  "card_id": "vgc-salamence",
+  "species": "Salamence",
+  "item": "Lum Berry",
+  "ability": "Intimidate",
+  "nature": "Timid",
+  "level": 50,
+  "evs": {
+   "hp": 4,
+   "spa": 252,
+   "spe": 252
+  },
+  "ivs": {},
+  "moves": [
+   "Draco Meteor",
+   "Hurricane",
+   "Tailwind",
+   "Protect"
   ]
  },
  "vgc-scream-tail": {
@@ -838,6 +878,46 @@
    "Rock Slide",
    "Knock Off",
    "Low Kick",
+   "Protect"
+  ]
+ },
+ "vgc-ursaluna": {
+  "card_id": "vgc-ursaluna",
+  "species": "Ursaluna",
+  "item": "Flame Orb",
+  "ability": "Guts",
+  "nature": "Adamant",
+  "level": 50,
+  "evs": {
+   "hp": 252,
+   "atk": 252,
+   "spd": 4
+  },
+  "ivs": {},
+  "moves": [
+   "Facade",
+   "Headlong Rush",
+   "Earthquake",
+   "Protect"
+  ]
+ },
+ "vgc-urshifu-rapid-strike": {
+  "card_id": "vgc-urshifu-rapid-strike",
+  "species": "Urshifu-Rapid-Strike",
+  "item": "Mystic Water",
+  "ability": "Unseen Fist",
+  "nature": "Adamant",
+  "level": 50,
+  "evs": {
+   "hp": 4,
+   "atk": 252,
+   "spe": 252
+  },
+  "ivs": {},
+  "moves": [
+   "Surging Strikes",
+   "Close Combat",
+   "Aqua Jet",
    "Protect"
   ]
  },

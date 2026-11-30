@@ -9,6 +9,7 @@ seconds instead of playing live matches.
     python -m tools.replay logs/raw/<file>.jsonl --no-llm        # code fallback only, free
     python -m tools.replay logs/raw/<file>.jsonl --show-view     # also print what the LLM reads
     python -m tools.replay logs/raw/<file>.jsonl --phase moving --limit 3
+    python -m tools.replay logs/raw/<file>.jsonl --profile v3     # the v3 agent (default: v2 / POKEMON_AGENT)
 
 Traces go to logs/replay/ (not logs/decisions/).
 """
@@ -50,14 +51,15 @@ def main() -> None:
     parser.add_argument("--phase", choices=["draft", "team_preview", "moving"], help="only print this phase")
     parser.add_argument("--limit", type=int, default=0, help="stop after N printed decisions")
     parser.add_argument("--opponent", default="", help="pretend the opponent has this name (uses logs/replay_memory/)")
+    parser.add_argument("--profile", default=None, help="agent version: v2 or v3 (default: POKEMON_AGENT or v2)")
     args = parser.parse_args()
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
     seat = re.search(r"_seat(\d+)\.jsonl$", args.raw_log.name)
     printer = _ViewPrinter(args.show_view)
     agent = PokemonAgent(provider=False if args.no_llm else None, log=printer, verbose=True, use_clock=False,
-                         memory_dir=REPLAY_LOG_DIR.parent / "replay_memory", reflect=False)
-    print(f"battle model: {agent.provider!r}; draft model: {agent.draft_provider!r}")
+                         memory_dir=REPLAY_LOG_DIR.parent / "replay_memory", reflect=False, profile=args.profile)
+    print(f"agent {agent.profile.name}; battle model: {agent.provider!r}; draft model: {agent.draft_provider!r}")
 
     printed = 0
     for line in args.raw_log.read_text(encoding="utf-8").splitlines():

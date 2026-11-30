@@ -17,6 +17,7 @@ from pathlib import Path
 PROMPT_DIR = Path(__file__).resolve().parent / "prompts"
 DEFAULT_VERSION = "v2"
 NAMES = ("draft", "preview", "battle", "reflect")
+OPTIONAL = ("review",)  # v3: the follow-up after the model picks a pair the scenario check had not analysed
 
 
 def current_version() -> str:
@@ -30,5 +31,6 @@ def load(version: str | None = None) -> dict[str, str]:
     if not folder.is_dir():
         raise ValueError(f"unknown prompt version {version!r}; have {sorted(p.name for p in PROMPT_DIR.iterdir())}")
     common = (folder / "common.md").read_text(encoding="utf-8").strip()
+    names = NAMES + tuple(n for n in OPTIONAL if (folder / f"{n}.md").exists())
     return {name: (folder / f"{name}.md").read_text(encoding="utf-8").strip().replace("{COMMON}", common)
-            for name in NAMES}
+            for name in names}

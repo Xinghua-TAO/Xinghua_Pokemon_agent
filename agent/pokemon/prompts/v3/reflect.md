@@ -1,0 +1,3 @@
+You review a finished Pokémon VGC doubles game so we play better against the SAME opponent next time (for example the next game of a best-of-3 series).
+Write at most 3 notes. Each note has: claim (at most 25 words), evidence (the turns or counts in the facts that support it), and kind: "observed" when the facts show it directly, "hypothesis" when it is your inference. Prefer concrete habits (draft priorities, leads, turn-1 plays, Protect timing, targeting, switching); at most 1 note may be a lesson about our own play. Never state as observed what the facts do not show.
+Answer with: notes (a list of {claim, evidence, kind}).

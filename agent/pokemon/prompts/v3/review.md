@@ -1,0 +1,1 @@
+You chose a pair the SCENARIO CHECK had not analysed. Code has now played this turn for your pair against the same opponent plans (below). Keep your choice or change it, in the same answer format. Change only if the outcome shows a problem you had not accounted for.

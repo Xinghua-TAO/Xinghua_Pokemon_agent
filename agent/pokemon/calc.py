@@ -72,6 +72,7 @@ class Mon:
     active_boost: str | None = None  # Protosynthesis / Quark Drive stat, when active
     weight: float = 50.0
     known_set: bool = True
+    fallen: int = 0  # fainted teammates (Supreme Overlord); only read with ext=True
 
     @property
     def max_hp(self) -> int:
@@ -317,9 +318,19 @@ def _hits(move: dict, attacker: Mon) -> int:
     return 1
 
 
+# -ate abilities: Normal moves become this type and get x1.2 (ext=True only).
+ATE = {"pixilate": "FAIRY", "aerilate": "FLYING", "refrigerate": "ICE", "galvanize": "ELECTRIC"}
+_OVERLORD = [4096, 4506, 4915, 5325, 5734, 6144]
+
+
 def damage(attacker: Mon, defender: Mon, move_id: str, fld: Field | None = None, defender_side: Side | None = None,
-           *, spread: bool = False) -> Damage | None:
-    """Damage of one use of ``move_id`` against ``defender``; None for status moves."""
+           *, spread: bool = False, bp_mult: float = 1.0, ext: bool = False) -> Damage | None:
+    """Damage of one use of ``move_id`` against ``defender``; None for status moves.
+
+    ``bp_mult``: a base-power multiplier from outside the two Pokémon (1.5 for
+    Helping Hand). ``ext``: also apply the mechanics added for v3 (-ate
+    abilities such as Sylveon's Pixilate, Supreme Overlord); v2 calls without
+    it, so its numbers stay exactly as they were."""
     fld = fld or Field()
     defender_side = defender_side or Side()
     move = dex.move(move_id)
@@ -337,6 +348,9 @@ def damage(attacker: Mon, defender: Mon, move_id: str, fld: Field | None = None,
     if move_id == "terrainpulse" and fld.terrain and attacker.grounded:
         move_type = {"grassy": "GRASS", "electric": "ELECTRIC", "psychic": "PSYCHIC", "misty": "FAIRY"}[fld.terrain]
         bp = 100
+    ate = ext and attacker.ability in ATE and move_type == "NORMAL"
+    if ate:
+        move_type = ATE[attacker.ability]
 
     eff = dex.effectiveness(move_type, defender.types, move_id)
     if _type_immune(move_type, defender) or (defender.ability == "wonderguard" and eff <= 1):
@@ -381,6 +395,12 @@ def damage(attacker: Mon, defender: Mon, move_id: str, fld: Field | None = None,
     flags = set(move.get("flags") or [])
     bp_mods: list[float] = []
     a = attacker.ability
+    if bp_mult != 1.0:
+        bp_mods.append(bp_mult)
+    if ate:
+        bp_mods.append(4915 / 4096)
+    if ext and a == "supremeoverlord" and attacker.fallen:
+        bp_mods.append(_OVERLORD[min(5, attacker.fallen)] / 4096)
     if a == "technician" and bp <= 60:
         bp_mods.append(1.5)
     if TYPE_BOOST_ITEMS.get(attacker.item) == move_type:
@@ -456,6 +476,8 @@ def damage(attacker: Mon, defender: Mon, move_id: str, fld: Field | None = None,
     # Defense stat.
     def_key = "def" if physical or move.get("def_stat") == "def" else "spd"
     def_stage = 0 if a == "unaware" else defender.boosts.get(def_key, 0)
+    if ext and move_id in ("sacredsword", "darkestlariat", "chipaway"):
+        def_stage = 0  # these ignore the target's stat changes
     if crit and def_stage > 0:
         def_stage = 0
     defense = math.floor(defender.stats[def_key] * dex.stage_multiplier(def_stage))

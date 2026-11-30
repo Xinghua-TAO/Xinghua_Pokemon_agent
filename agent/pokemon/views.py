@@ -161,6 +161,7 @@ def battle_view(
     book: CardBook,
     opponent_preview: list[dict],
     facts_lines: list[str] | None = None,
+    options_header: str | None = None,
 ) -> str:
     my_side = my_side_id(obs)
     switchable = {o.payload["species"] for slot_options in options.values() for o in slot_options if o.kind == "switch"}
@@ -231,8 +232,8 @@ def battle_view(
 
     if facts_lines:
         lines += facts_lines
-    lines.append("YOUR OPTIONS (damage % of the target's max HP, KO chance vs its current HP; computed by code, "
-                 "no critical hits):")
+    lines.append(options_header or "YOUR OPTIONS (damage % of the target's max HP, KO chance vs its current HP; "
+                 "computed by code, no critical hits):")
     slot_names ={s: (actives[s] or {}).get("name") if s < len(actives) else None for s in (0, 1)}
     for slot in (0, 1):
         lines.append(f"  slot {slot} ({slot_names.get(slot) or 'empty'}):")
