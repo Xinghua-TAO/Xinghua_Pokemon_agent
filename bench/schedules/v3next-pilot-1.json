@@ -1,0 +1,539 @@
+{
+ "name": "v3next-pilot-1",
+ "created_at": "2026-11-30T22:56:45+00:00",
+ "seed": 20261130,
+ "design": "stratified randomization: the platform draws each game's card pool and cannot replay pools or seeds, so this is not a mirrored experiment. Each slot fixes the matchup and whether V3_NEXT drafts first; the wrapper assigns builds to seats from the actual first drafter.",
+ "builds": {
+  "V3_NEXT": {
+   "build_id": "V3_NEXT-23f300fb3edc",
+   "profile": "v3",
+   "revision": "3.2",
+   "source_sha256": "23f300fb3edcae6dbe232b3af3d8b09e3b5a10cfbf8ede2293a0f6c8d33a95cb"
+  },
+  "V3_BASELINE": {
+   "build_id": "V3_BASELINE-db18163ea408",
+   "profile": "v3",
+   "revision": "3.1",
+   "source_sha256": "db18163ea408f07aee43c986f26d498c9e3ca9ba05c3195e494ba76d24cf098b"
+  },
+  "V2_BASELINE": {
+   "build_id": "V2_BASELINE-db18163ea408",
+   "profile": "v2",
+   "revision": "2",
+   "source_sha256": "db18163ea408f07aee43c986f26d498c9e3ca9ba05c3195e494ba76d24cf098b"
+  }
+ },
+ "matchups": {
+  "A": {
+   "candidate": "V3_NEXT",
+   "baseline": "V3_BASELINE"
+  },
+  "B": {
+   "candidate": "V3_NEXT",
+   "baseline": "V2_BASELINE"
+  }
+ },
+ "resources": "same model and per-phase settings for every build (.env, recorded in each manifest), the platform's deadlines and bank, the runtime's own concurrency; extra model calls by a build are allowed within those limits and are measured, not equalised",
+ "memory_policy": "empty cross-game memory for every game (self-play sends no opponent names; each game gets a fresh directory); within-game history and plans as each build does them",
+ "slots": [
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 1
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 2
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 3
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 4
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 5
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 6
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 7
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 8
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 9
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 10
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 11
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 12
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 13
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 14
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 15
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 16
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 17
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 18
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 19
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 20
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 21
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 22
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 23
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 24
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 25
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 26
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 27
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 28
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 29
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 30
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 31
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 32
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 33
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 34
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 35
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 36
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 37
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 38
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 39
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 40
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 41
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 42
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 43
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 44
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 45
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 46
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 47
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 48
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 49
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 50
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 51
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 52
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 53
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 54
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 55
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 56
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 57
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 58
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 59
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 60
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 61
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 62
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 63
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 64
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 65
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 66
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 67
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 68
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 69
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 70
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 71
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 72
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 73
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 74
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": false,
+   "stratum": "A-NEXT second",
+   "slot": 75
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 76
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 77
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 78
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 79
+  },
+  {
+   "matchup": "A",
+   "next_drafts_first": true,
+   "stratum": "A-NEXT first",
+   "slot": 80
+  }
+ ],
+ "analysis_plan": {
+  "primary_outcome": "V3_NEXT's official match score per game: win 1, draw 0.5, loss 0",
+  "comparisons": {
+   "A": "V3_NEXT vs V3_BASELINE",
+   "B": "V3_NEXT vs V2_BASELINE"
+  },
+  "superiority_rule": "for each comparison, the one-sided 97.5% lower confidence bound of the mean score, from a bootstrap stratified by draft order (10,000 resamples within strata), must exceed 0.5. Superiority to both baselines requires both bounds above 0.5 (two one-sided 2.5% tests, familywise error at most 5% by construction). Chosen before any outcome.",
+  "sensitivity": [
+   "exact two-sided binomial test on decisive games",
+   "stratum-balanced mean (mean of the two draft-order stratum means)",
+   "all valid games including any outside the planned strata"
+  ],
+  "valid_game": "an official result is known for the game (from either seat); a session whose two seats report conflicting results or builds is a data problem: listed, not scored",
+  "failures": "crashes, illegal actions, timeouts and bank exhaustion count by the official result",
+  "unresolved": "games cancelled without an official result are unresolved (not draws); they count toward the cap and are reported; no replacement slots",
+  "cap": "80 attempted slots in total (40 per comparison); the run is not extended after seeing results",
+  "not_a_claim": "failing the rule means improvement is not established; it does not show equality or non-inferiority. A pilot that guides new code becomes development data."
+ },
+ "hash": "395a9bf05cab0bacfa910b02714be4bf718184f6bb8023fe8498770657a9a4d7"
+}

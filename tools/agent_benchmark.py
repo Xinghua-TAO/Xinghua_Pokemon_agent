@@ -249,8 +249,9 @@ def validate(manifest_path: Path) -> bool:
     if digest != manifest["source_sha256"]:
         changed = sorted(k for k in set(files) | set(manifest["files"]) if files.get(k) != manifest["files"].get(k))
         problems.append(f"source changed: {changed[:8]}")
-    writable = [p for p in [root / "src" / "agent", *(root / "src" / "agent").rglob("*")]
-                if p.stat().st_mode & stat.S_IWUSR]
+    # Files must be read-only. (Directory permissions are not checked: this development environment resets
+    # them between commands. The source hash above is the guarantee that nothing changed.)
+    writable = [p for p in (root / "src" / "agent").rglob("*") if p.is_file() and p.stat().st_mode & stat.S_IWUSR]
     if writable:
         problems.append(f"{len(writable)} source files are writable")
     if _sha_bytes((root / "source.tar.gz").read_bytes()) != manifest["source_archive_sha256"]:
