@@ -75,6 +75,8 @@ class Unit:
     choice_lock: str | None = None
     unknown: bool = False  # the opponent switched in a Pokémon we cannot name
     sleep_turns: int = 0  # turns it already failed to move while asleep (see _wake_chance)
+    last_move: str | None = None  # its last move since it came in (what Encore locks it into)
+    encore: str | None = None  # locked into this move by Encore
     # per-turn flags
     acted: bool = False
     protected: bool = False
@@ -228,7 +230,8 @@ def build_state(facts: BattleFacts, obs: dict, book: CardBook, *, my_fresh: list
 
 
 def _choice_locks(units: dict, obs: dict) -> None:
-    """A Choice item holder that already attacked since it came in can only repeat that move."""
+    """Each Pokémon's last move since it came in (Encore locks it into that move),
+    and the Choice lock of a Choice item holder that already attacked."""
     log = [line for line in obs.get("protocol_log") or [] if isinstance(line, str)]
     my_side = next((k.split(":")[0] for k in (obs.get("team") or {}) if ":" in k), None)
     last: dict[tuple[str, str], str] = {}
@@ -239,11 +242,12 @@ def _choice_locks(units: dict, obs: dict) -> None:
         elif len(parts) > 3 and parts[1] == "move" and "[from]" not in line:
             last[(parts[2][:2], parts[2].split(": ", 1)[-1])] = species_key(parts[3])
     for unit in units.values():
-        if unit.mon is None or not unit.mon.item.startswith("choice"):
+        if unit.mon is None:
             continue
         side_id = my_side if unit.side == ME else {"p1": "p2", "p2": "p1"}.get(my_side or "")
         move = last.get((side_id, unit.mon.name))
-        if move:
+        unit.last_move = move
+        if move and unit.mon.item.startswith("choice"):
             unit.choice_lock = move
 
 
@@ -302,7 +306,8 @@ class Oracle:
     def roll(self, result: Damage, attacker: Unit, defender: Unit, move_id: str) -> int:
         raise NotImplementedError
 
-    def chance(self, p: float, what: str, unit: Unit | None = None) -> bool:
+    def chance(self, p: float, what: str, unit: Unit | None = None, target: Unit | None = None) -> bool:
+        """``unit`` acts (or, for "flinch", may flinch); ``target`` is the Pokémon it aims at, when relevant."""
         raise NotImplementedError
 
     def tie(self, tied: list) -> object:
@@ -335,7 +340,7 @@ class RandomOracle(Oracle):
     def roll(self, result, attacker, defender, move_id):
         return self.rng.choice(result.rolls)  # the 16 rolls are equally likely
 
-    def chance(self, p, what, unit=None):
+    def chance(self, p, what, unit=None, target=None):
         return p >= 1 or (p > 0 and self.rng.random() < p)
 
     def tie(self, tied):
@@ -555,6 +560,9 @@ def _run_status_move(state: TurnState, unit: Unit, action: Action, events: list[
         return
     if move_id == "helpinghand":
         ally = state.partner(unit)
+        if ally.alive and ally.mon.ability == "goodasgold":
+            events.append(Event("fail", unit.name, f"{ally.name}'s Good as Gold blocks Helping Hand"))
+            return
         if ally.alive and not ally.acted:
             ally.helped = 1.5
             events.append(Event("effect", unit.name, f"{unit.name} helps {ally.name} (x1.5)"))
@@ -622,7 +630,7 @@ def _run_status_move(state: TurnState, unit: Unit, action: Action, events: list[
             events.append(Event("fail", unit.name, f"{unit.name}'s {name} fails: {reason}", target=target.name,
                                 move_id=move_id))
             continue
-        if not oracle.chance(_accuracy(move_id, mon, state), "accuracy", unit):
+        if not oracle.chance(_accuracy(move_id, mon, state), "accuracy", unit, target):
             events.append(Event("miss", unit.name, f"{unit.name}'s {name} misses {target.name}", target=target.name))
             continue
         if move_id in STATUS_MOVES:
@@ -632,6 +640,17 @@ def _run_status_move(state: TurnState, unit: Unit, action: Action, events: list[
             if target.mon.item == "lumberry" or (status == "slp" and target.mon.item == "chestoberry"):
                 target.mon.status, target.mon.item = "", ""
                 events.append(Event("effect", target.name, f"{target.name}'s berry cures it"))
+        elif move_id == "encore":
+            if not target.last_move or target.last_move in ("encore", "struggle", "transform", "mimic"):
+                events.append(Event("fail", unit.name, f"{unit.name}'s Encore fails: {target.name} has no move to "
+                                    "repeat", target=target.name, move_id=move_id))
+            elif target.mon.item == "mentalherb":
+                target.mon.item = ""
+                events.append(Event("effect", target.name, f"{target.name}'s Mental Herb cures Encore"))
+            else:
+                target.encore = target.last_move
+                events.append(Event("effect", unit.name, f"{target.name} is locked into {_move_name(target.last_move)} "
+                                    f"by Encore" + ("" if target.acted else " (this turn too)")))
         elif move_id == "taunt":
             if target.mon.item == "mentalherb":
                 target.mon.item = ""
@@ -693,7 +712,7 @@ def _run_attack(state: TurnState, unit: Unit, action: Action, events: list[Event
                 events.append(Event("fail", unit.name, f"{unit.name}'s Sucker Punch fails ({target.name} "
                                     f"{'already moved' if target.acted else 'is not attacking'})", target=target.name))
                 continue
-        if not oracle.chance(_accuracy(move_id, mon, state), "accuracy", unit):
+        if not oracle.chance(_accuracy(move_id, mon, state), "accuracy", unit, target):
             events.append(Event("miss", unit.name, f"{unit.name}'s {name} misses {target.name}", target=target.name,
                                 move_id=move_id))
             continue
@@ -765,7 +784,7 @@ def _after_hit(state: TurnState, unit: Unit, target: Unit, move_id: str, contact
         if blocked:
             if move_id == "fakeout":
                 events.append(Event("effect", target.name, f"{target.name} does not flinch ({blocked})"))
-        elif oracle.chance(FLINCH[move_id] / 100, "flinch", unit):
+        elif oracle.chance(FLINCH[move_id] / 100, "flinch", target):
             target.flinched = True
     if move_id in TARGET_DROPS and not secondary_blocked(tmon):
         chance, boosts = TARGET_DROPS[move_id]
@@ -849,6 +868,18 @@ def simulate(start: TurnState, ours: tuple[Action, Action], theirs: tuple[Action
                                 slot=unit.slot))
             unit.acted = True
             continue
+        if unit.encore and action.kind == "move" and action.move_id != unit.encore:
+            # Encore (gen 9) replaces the move it chose this turn; it keeps its place in the order
+            forced = dex.move(unit.encore) or {}
+            target = None
+            if forced.get("target") in ("normal", "any", "adjacentFoe"):
+                target = action.target if action.target and action.target[0] != unit.side else None
+                if target is None:
+                    foe = next((f for f in state.foes(unit) if f.present), None)
+                    target = (foe.side, foe.slot) if foe else None
+            events.append(Event("effect", unit.name, f"{unit.name} is forced into {_move_name(unit.encore)} by Encore"))
+            action = replace(action, move_id=unit.encore, target=target)
+            label = describe(action, state) + " (Encore)"
         data = dex.move(action.move_id) or {}
         if unit.taunted and data.get("cat") == "Status":
             events.append(Event("skip", unit.name, f"{label}: fails (taunted)", side=unit.side, slot=unit.slot))
@@ -856,6 +887,7 @@ def simulate(start: TurnState, ours: tuple[Action, Action], theirs: tuple[Action
             continue
         order.append(label)
         events.append(Event("act", unit.name, label, side=unit.side, slot=unit.slot, move_id=action.move_id))
+        unit.last_move = action.move_id
         if data.get("cat") == "Status":
             _run_status_move(state, unit, action, events, oracle, pending)
         else:
@@ -947,88 +979,115 @@ def _with_label(state: TurnState, actions: tuple[Action, Action]) -> str:
     return " + ".join(describe(a, state) for a in actions if a.kind != "pass")
 
 
-def opponent_scenarios(state: TurnState, limit: int = 5) -> list[Scenario]:
-    """A few plausible, correlated action pairs for the opponent, from their
-    known sets: both attack, focus one target, Protect + attack, their support
-    play (redirection, Fake Out, speed control, Helping Hand), and a switch."""
+# How plausible code considers each kind of opponent action, to choose WHICH
+# pairs to play out. Hand-set from VGC practice, checked on the 30 recorded
+# v2-vs-v3 games (2026-11-30): with 6 plans the opponent's real pair was
+# among them on 59% of turns (60% on the half of the games not used to set
+# these numbers), up from 51% with the earlier 4-plan rules. They only order
+# the plans; they are not probabilities and the model never sees them.
+PLAN_WEIGHTS = {
+    "attack": (1.0, 0.6, 0.4, 0.25),  # best attack, 2nd, 3rd, 4th (each with its own target)
+    "protect_threatened": 0.6, "protect": 0.35,  # divided by 3 per Protect already in a row
+    "fakeout_main": 1.5, "fakeout_other": 1.0,  # Fake Out on our biggest threat / the other one
+    "redirect": 0.9, "helpinghand": 0.9, "speed_control": 0.6, "screen": 0.6, "status": 0.35, "switch": 0.3,
+}
+_STATUS_PLAYS = ("thunderwave", "spore", "willowisp", "taunt", "encore", "yawn", "partingshot", "leechseed")
+
+
+def _plausible_actions(state: TurnState, unit: Unit) -> list[tuple[float, Action]]:
+    """One opponent's plausible actions this turn, each with a plausibility weight."""
+    if not unit.alive:
+        return [(1.0, Action(unit.side, unit.slot, "pass"))]
+    best = [(v, a) for v, a in _best_attacks(state, unit) if v > 0 and a.move_id != "fakeout"]
+    if unit.choice_lock:
+        return [(1.0, a) for _v, a in best[:2]] or [(1.0, Action(unit.side, unit.slot, "pass"))]
+    w = PLAN_WEIGHTS
+    out = [(w["attack"][rank], a) for rank, (_v, a) in enumerate(best[:4])]
+    moves = set(unit.mon.moves)
+    guards = sorted(moves & PROTECTING)
+    if guards:
+        base = w["protect_threatened"] if _most_threatened(state) is unit else w["protect"]
+        out.append((base / 3 ** unit.protect_streak, Action(unit.side, unit.slot, "move", guards[0])))
+    big = _biggest_threat(state, unit)
+    if "fakeout" in moves and unit.fresh:
+        for mine in (state.unit(ME, 0), state.unit(ME, 1)):
+            if mine.alive:
+                weight = w["fakeout_main"] if (ME, mine.slot) == big else w["fakeout_other"]
+                out.append((weight, Action(unit.side, unit.slot, "move", "fakeout", (ME, mine.slot))))
+    for move in sorted(moves & REDIRECTION):
+        out.append((w["redirect"], Action(unit.side, unit.slot, "move", move)))
+    if "helpinghand" in moves and state.partner(unit).alive:
+        out.append((w["helpinghand"], Action(unit.side, unit.slot, "move", "helpinghand")))
+    for move in ("tailwind", "trickroom"):
+        active = state.sides[OPP].tailwind if move == "tailwind" else state.field.trick_room
+        if move in moves and not active:
+            out.append((w["speed_control"], Action(unit.side, unit.slot, "move", move)))
+    for move, attr in (("reflect", "reflect"), ("lightscreen", "light_screen"), ("auroraveil", "aurora_veil")):
+        if move in moves and not getattr(state.sides[OPP], attr):
+            out.append((w["screen"], Action(unit.side, unit.slot, "move", move)))
+    for move in _STATUS_PLAYS:
+        if move in moves and big is not None:
+            out.append((w["status"], Action(unit.side, unit.slot, "move", move, big)))
+    if _opponent_bench(state) > 0:
+        out.append((w["switch"], Action(unit.side, unit.slot, "switch_unknown")))
+    return out
+
+
+def _plan_label(state: TurnState, actions: tuple[Action, Action]) -> str:
+    def kind(a: Action) -> str:
+        if a.kind == "switch_unknown":
+            return "switch"
+        if a.move_id in PROTECTING:
+            return f"Protect ({round(100 / 3 ** state.unit(a.side, a.slot).protect_streak)}% to work)"
+        data = dex.move(a.move_id) or {}
+        if a.move_id == "fakeout":
+            return "Fake Out"
+        return "attack" if data.get("cat") in ("Physical", "Special") else _move_name(a.move_id)
+    live = [a for a in actions if a.kind != "pass"]
+    kinds = [kind(a) for a in live]
+    if len(live) == 2 and kinds == ["attack", "attack"]:
+        if live[0].target and live[0].target == live[1].target:
+            return "focus " + state.unit(*live[0].target).name
+        return "both attack"
+    return " + ".join(kinds)
+
+
+def opponent_scenarios(state: TurnState, limit: int = 6) -> list[Scenario]:
+    """Plausible, correlated action pairs for the opponent, from their known
+    sets. S1 is their strongest joint attack (a KO is not counted twice); the
+    rest are the highest-weighted pairs of each Pokémon's plausible actions
+    (PLAN_WEIGHTS): other attacks and targets, Protect, Fake Out on either of
+    ours, redirection, Helping Hand, speed control, screens, status, a switch."""
     opp = [state.unit(OPP, s) for s in (0, 1)]
     live = [u for u in opp if u.alive]
     if not live:
         return []
     best = {u.slot: _best_attacks(state, u) for u in live}
     idle = {u.slot: Action(OPP, u.slot, "pass") for u in opp}
-
-    def top(slot: int) -> Action | None:
-        return best[slot][0][1] if best.get(slot) and best[slot][0][0] > 0 else None
-
-    def pair(a0: Action | None, a1: Action | None) -> tuple[Action, Action]:
-        return (a0 or idle[0], a1 or idle[1])
-
     joint = {a.slot: a for a in _joint_attack(state, live, best) if a}
-    attack = ("both attack", pair(joint.get(0), joint.get(1)), [])
-    focus = None
-    if len(live) == 2:  # both single-target attacks on the one of ours they hurt most together
-        totals = {}
-        for mine in (state.unit(ME, 0), state.unit(ME, 1)):
-            if not mine.alive:
+    first = (joint.get(0) or idle[0], joint.get(1) or idle[1])
+    per_unit = [_plausible_actions(state, u) for u in opp]
+    pairs = []
+    for w0, a0 in per_unit[0]:
+        for w1, a1 in per_unit[1]:
+            if a0.kind == a1.kind == "switch_unknown":
                 continue
-            target = (ME, mine.slot)
-            picks = [next((a for v, a in best[u.slot] if a.target == target and v > 0), None) for u in live]
-            if all(picks):
-                totals[target] = (_joint_value(state, picks) + mine.mon.hp / mine.mon.max_hp, picks)
-        if totals:
-            target, (_v, picks) = max(totals.items(), key=lambda kv: kv[1][0])
-            focus = ("focus " + state.unit(*target).name, pair(*picks), [])
-    protect = switch = None
-    threatened = _most_threatened(state)
-    if threatened is not None:
-        other = state.partner(threatened)
-        partner_attack = top(other.slot) if other.alive else None
-        guards = sorted(set(threatened.mon.moves) & PROTECTING)
-        if guards and not threatened.choice_lock:
-            odds = round(100 / 3 ** threatened.protect_streak)
-            protect = (f"{threatened.name} Protect ({odds}% to work)",
-                       pair(*_place(threatened, Action(OPP, threatened.slot, "move", guards[0]), partner_attack)), [])
-        if _opponent_bench(state) > 0:
-            switch = (f"{threatened.name} switches out",
-                      pair(*_place(threatened, Action(OPP, threatened.slot, "switch_unknown"), partner_attack)),
-                      ["replacement unknown: damage to it is not computed"])
-    support = []
-    for unit in live:
-        other = state.partner(unit)
-        partner_attack = top(other.slot) if other.alive else None
-        moves = set(unit.mon.moves) if not unit.choice_lock else {unit.choice_lock}
-        if moves & REDIRECTION:
-            move = sorted(moves & REDIRECTION)[0]
-            support.append((f"{unit.name} redirects", pair(*_place(unit, Action(OPP, unit.slot, "move", move),
-                                                                    partner_attack)), []))
-        if "fakeout" in moves and unit.fresh:
-            target = _biggest_threat(state, unit)
-            if target is not None:
-                support.append((f"{unit.name} Fake Out", pair(*_place(
-                    unit, Action(OPP, unit.slot, "move", "fakeout", target), partner_attack)), []))
-        for control in ("tailwind", "trickroom", "icywind", "electroweb", "thunderwave", "spore"):
-            if control not in moves:
-                continue
-            if (control == "tailwind" and state.sides[OPP].tailwind) or (control == "trickroom" and state.field.trick_room):
-                continue
-            target = _biggest_threat(state, unit) if control in ("thunderwave", "spore") else None
-            support.append((f"{unit.name} {_move_name(control)}", pair(*_place(
-                unit, Action(OPP, unit.slot, "move", control, target), partner_attack)), []))
-            break
-        if "helpinghand" in moves and other.alive and partner_attack:
-            support.append((f"{unit.name} Helping Hand", pair(*_place(
-                unit, Action(OPP, unit.slot, "move", "helpinghand"), partner_attack)), []))
-    found = [attack, focus, protect, *support[:2], switch, *support[2:]]
+            weight = w0 * w1
+            for helper, partner in ((a0, a1), (a1, a0)):
+                if helper.move_id == "helpinghand" and (partner.kind != "move" or partner.move_id == "helpinghand"
+                                                        or (dex.move(partner.move_id) or {}).get("cat") == "Status"):
+                    weight *= 0.1  # Helping Hand only makes sense with an attacking partner
+            pairs.append((weight, (a0, a1)))
+    pairs.sort(key=lambda p: -p[0])
     scenarios, seen = [], set()
-    for item in found:
-        if item is None:
-            continue
-        label, actions, notes = item
+    for actions in [first] + [acts for _w, acts in pairs]:
         key = tuple((a.kind, a.move_id, a.target) for a in actions)
         if key in seen or all(a.kind == "pass" for a in actions):
             continue
         seen.add(key)
+        notes = ["replacement unknown: damage to it is not computed"] if any(
+            a.kind == "switch_unknown" for a in actions) else []
+        label = "strongest joint attack" if not scenarios else _plan_label(state, actions)
         scenarios.append(Scenario(f"S{len(scenarios) + 1}", label, actions, notes))
         if len(scenarios) >= limit:
             break
@@ -1239,7 +1298,6 @@ def run_cell(state: TurnState, ours: tuple[Action, Action], scenario: Scenario, 
     notes: dict[str, int] = {}
     orders: dict[tuple[str, ...], int] = {}
     unresolved: set[str] = set(scenario.assumptions)
-    start_units = {key: _label(u) for key, u in state.units.items() if u.mon is not None}
     for index in range(samples):
         trace = simulate(state, ours, scenario.actions, oracle)
         orders[tuple(trace.order)] = orders.get(tuple(trace.order), 0) + 1
@@ -1248,10 +1306,13 @@ def run_cell(state: TurnState, ours: tuple[Action, Action], scenario: Scenario, 
             if event.kind in ("redirect", "blocked", "fail", "miss", "immune", "skip", "unknown") or \
                     (event.kind == "effect" and ("Focus Sash" in event.text or "flinch" in event.text)):
                 notes[event.text] = notes.get(event.text, 0) + 1
-        for key, label in start_units.items():
-            unit = trace.state.units.get(key)
-            if unit is None or unit.mon is None or species_key(unit.mon.name) != species_key(label.replace("your ", "")):
-                continue  # switched out
+        # Everyone on the field when the turn ends, including our Pokémon that switched in this turn
+        # (they take the hits aimed at their slot). Pokémon that switched out are safe and not listed;
+        # an unknown opponent switch-in cannot be scored.
+        for unit in trace.state.units.values():
+            if unit.mon is None:
+                continue
+            label = _label(unit)
             if unit.mon.hp <= 0:
                 kos[label] = kos.get(label, 0) + 1
             else:  # HP of the survivors only
@@ -1265,7 +1326,7 @@ def run_cell(state: TurnState, ours: tuple[Action, Action], scenario: Scenario, 
                 {k: v / samples for k, v in notes.items()}, sorted(unresolved))
 
 
-def analyze(state: TurnState, options: dict[int, list[Option]], *, max_candidates: int = 6, max_scenarios: int = 5,
+def analyze(state: TurnState, options: dict[int, list[Option]], *, max_candidates: int = 6, max_scenarios: int = 6,
             samples: int = 32, budget: float = 2.5, seed: int = 7,
             extra_pairs: list[tuple[Option, Option]] | None = None) -> Analysis:
     started = time.monotonic()
@@ -1298,18 +1359,22 @@ def _pct(p: float) -> str:
 
 
 def cell_text(cell: Cell, state: TurnState) -> str:
+    on_field = {_label(u) for u in state.units.values() if u.mon is not None}
+    came_in = lambda label: "" if label in on_field else " (after switching in)"
     they = [f"{label} {_pct(p)}" for label, p in cell.ko.items() if not label.startswith("your ") and p > 0]
-    you = [f"{label[5:]} {_pct(p)}" for label, p in cell.ko.items() if label.startswith("your ") and p > 0]
+    you = [f"{label[5:]}{came_in(label)} {_pct(p)}" for label, p in cell.ko.items() if label.startswith("your ") and p > 0]
     parts = [" > ".join(cell.order) or "no actions"]
     parts.append("they faint: " + (", ".join(they) or "none"))
     parts.append("you faint: " + (", ".join(you) or "none"))
     survivors = []
     start = {(_label(u)): round(100 * u.mon.hp / u.mon.max_hp) for u in state.units.values() if u.mon is not None}
+    start.update({"your " + m.name: round(100 * m.hp / m.max_hp) for m in state.bench.values()})
     for label, (lo, mid, hi) in cell.hp_end.items():
         if abs(mid - start.get(label, 100)) < 3 and hi - lo < 8:
             continue  # unchanged
         tail = f" ({lo}-{hi})" if hi - lo >= 8 else ""
-        survivors.append(f"{label} {mid}%{tail}" + (" if it survives" if cell.ko.get(label, 0) >= 0.05 else ""))
+        survivors.append(f"{label}{came_in(label)} {mid}%{tail}"
+                         + (" if it survives" if cell.ko.get(label, 0) >= 0.05 else ""))
     if survivors:
         parts.append("HP after: " + ", ".join(survivors))
     shown = [f"{text}{'' if share >= 0.99 else f' ({_pct(share)})'}" for text, share in
@@ -1328,8 +1393,12 @@ def evaluate_pair(state: TurnState, first: Option, second: Option, scenarios: li
 
 
 def pair_lines(pair_id: str, label: str, first: Option, second: Option, cells: list[Cell], state: TurnState) -> list[str]:
+    """One line per distinct outcome: plans that play out identically share a line ("S1, S2, S5: ...")."""
     lines = [f"  {pair_id} {first.id}+{second.id} ({label}): {_pair_text(first)}; {_pair_text(second)}"]
-    lines += [f"    {cell.sid}: {cell_text(cell, state)}" for cell in cells]
+    grouped: dict[str, list[str]] = {}
+    for cell in cells:
+        grouped.setdefault(cell_text(cell, state), []).append(cell.sid)
+    lines += [f"    {', '.join(sids)}: {text}" for text, sids in grouped.items()]
     return lines
 
 

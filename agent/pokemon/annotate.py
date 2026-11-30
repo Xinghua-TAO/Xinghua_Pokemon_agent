@@ -154,6 +154,14 @@ def annotate_v3(options: dict[int, list[Option]], facts: BattleFacts, state: Tur
                 option.text += f" => INEFFECTIVE: {reason}"
                 option.extra.update(score=-10.0, ineffective=reason)
                 continue
+            if move_id == "encore" and target_unit is not None and target_unit.alive:
+                if not target_unit.last_move:
+                    option.text += f" => INEFFECTIVE: {target_unit.name} has not used a move yet (Encore fails)"
+                    option.extra.update(score=-10.0, ineffective="no move to repeat")
+                    continue
+                notes.append(f"locks {target_unit.name} into {_name(target_unit.last_move)}, this turn too if it has "
+                             "not moved yet" + (" (its Mental Herb cures it)" if target_unit.mon.item == "mentalherb"
+                                                else ""))
             if move_id == "trickroom" and state.field.trick_room:
                 notes.append("STRATEGIC_COST: Trick Room is already up; this ENDS it")
             if move_id in PROTECT_MOVES and unit.protect_streak > 0:

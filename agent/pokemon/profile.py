@@ -40,10 +40,11 @@ DEFAULT_PROFILE = "v2"
 class Profile:
     name: str
     prompt_version: str
+    revision: str = ""  # bump when behaviour changes, so results of different builds are never pooled
     typed_annotations: bool = False  # INEFFECTIVE / RISK / ... instead of WARNING
     scenarios: str = "off"  # off | shadow (computed + logged, not shown) | active (shown to the model)
     max_candidates: int = 6  # our action pairs analysed in detail
-    max_scenarios: int = 4  # opponent action pairs per candidate
+    max_scenarios: int = 6  # opponent action pairs per candidate (4 until 2026-11-30, see scenario.PLAN_WEIGHTS)
     rollouts: int = 32  # sampled outcomes per (candidate, scenario)
     analysis_seconds: float = 2.5  # hard cap on scenario analysis time
     review_unanalyzed: bool = False  # analyse a model-chosen pair that was not in the table, then confirm
@@ -54,9 +55,11 @@ class Profile:
     temporal_memory: bool = False  # only games that started before this one
 
 
+# v3 revisions: 3.0 = first build (30 games vs v2 on 2026-11-30: 18-12);
+# 3.1 = switch-ins reported in the scenario check, 6 opponent plans from PLAN_WEIGHTS.
 PROFILES = {
-    "v2": Profile("v2", "v2"),
-    "v3": Profile("v3", "v3", typed_annotations=True, scenarios="active", review_unanalyzed=True, plan=True,
+    "v2": Profile("v2", "v2", revision="2"),
+    "v3": Profile("v3", "v3", revision="3.1", typed_annotations=True, scenarios="active", review_unanalyzed=True, plan=True,
                   draft_context=True, preview_context=True, memory_evidence=True, temporal_memory=True),
 }
 

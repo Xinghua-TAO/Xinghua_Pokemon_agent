@@ -157,10 +157,10 @@ def test_protect_odds_follow_the_streak():
             super().__init__(0)
             self.asked = []
 
-        def chance(self, p, what, unit=None):
+        def chance(self, p, what, unit=None, target=None):
             if what == "protect":
                 self.asked.append(p)
-            return super().chance(p, what, unit)
+            return super().chance(p, what, unit, target)
 
     _data, _obs, _facts, options, turn = recorded("protect_streak_thundurus")
     slot = next(s for s in (0, 1) if turn.unit("me", s).protect_streak > 0)
@@ -245,6 +245,30 @@ def test_spread_move_damages_every_target_before_anyone_faints():
     assert sorted(e.actor for e in trace.events if e.kind == "faint") == ["Chien-Pao", "Grimmsnarl"]
 
 
+def test_encore_forces_the_last_move_this_turn():
+    """Live games 2026-11-30: Prankster Encore locked Iron Hands into Fake Out (fails) and Salamence into Tailwind."""
+    _data, _obs, _facts, options, turn = recorded("follow_me_moonblast")
+    turn.field.terrain = None  # (in Psychic Terrain, Prankster Encore would be blocked against grounded Great Tusk)
+    great_tusk = turn.unit("opp", 1)
+    great_tusk.last_move = "protect"  # it Protected on turn 1
+    whimsicott = mon("Whimsicott")
+    turn.units[("me", 0)] = scenario.Unit("me", 0, whimsicott, (whimsicott.hp,) * 2)
+    ours = (scenario.Action("me", 0, "move", "encore", ("opp", 1)), scenario.Action("me", 1, "pass"))
+    theirs = (scenario.Action("opp", 0, "pass"), scenario.Action("opp", 1, "move", "headlongrush", ("me", 0)))
+    trace = scenario.simulate(turn, ours, theirs, scenario.RandomOracle(1))
+    assert any("forced into Protect by Encore" in e.text for e in trace.events)
+    assert not any(e.kind == "hit" and e.move_id == "headlongrush" for e in trace.events)
+    great_tusk.last_move = None  # nothing to repeat: Encore fails, and the menu says so
+    trace = scenario.simulate(turn, ours, theirs, scenario.RandomOracle(1))
+    assert any("Encore fails" in e.text for e in trace.events)
+
+
+def test_good_as_gold_blocks_an_allys_helping_hand():
+    cresselia, gholdengo = mon("Cresselia"), mon("Gholdengo")
+    assert "Good as Gold" in mechanics.block_reason(cresselia, "helpinghand", gholdengo, None, Field(),
+                                                     target_is_foe=False)
+
+
 def test_sleep_wake_chance_follows_showdown():
     assert [scenario._wake_chance(k) for k in range(4)] == [0.0, pytest.approx(1 / 3), 0.5, 1.0]
 
@@ -289,8 +313,52 @@ def test_unknown_switch_in_and_unmodelled_effects_are_reported():
     analysis = scenario.analyze(turn, options, max_scenarios=6, samples=8)
     text = "\n".join(scenario.analysis_lines(analysis, turn))
     assert "NOT weighted" in text and "no critical hits" in text
-    if any("switches out" in s.label for s in analysis.scenarios):
+    if any(a.kind == "switch_unknown" for sc_ in analysis.scenarios for a in sc_.actions):
         assert "unknown" in text
+
+
+def test_switch_in_fate_is_reported():
+    """Fix 2026-11-30: the check tracked only the Pokémon that started the turn,
+    so a switch-in that fainted (5 of 7 unpredicted KOs in 30 games) was never shown."""
+    _data, _obs, _facts, options, turn = recorded("follow_me_moonblast")
+    switch = next(o for o in options[1] if o.kind == "switch" and o.payload["species"] == "amoonguss")
+    ours = (scenario.Action("me", 0, "pass"), scenario.action_from_option(switch, 1))
+    hit_it = scenario.Scenario("SX", "test", (scenario.Action("opp", 0, "move", "psychic", ("me", 1)),
+                                              scenario.Action("opp", 1, "move", "headlongrush", ("me", 1))))
+    cell = scenario.run_cell(turn, ours, hit_it, 16, 3, "P")
+    assert "your Amoonguss" in set(cell.ko) | set(cell.hp_end)
+    assert "your Iron Valiant" not in cell.ko  # it left the field: safe this turn
+    assert "after switching in" in scenario.cell_text(cell, turn)
+
+
+def test_opponent_plans_cover_fake_out_on_either_target_and_respect_the_limit():
+    _data, _obs, _facts, _options, turn = recorded("follow_me_moonblast")
+    plans = scenario.opponent_scenarios(turn, 6)
+    assert len(plans) == 6 and plans[0].label == "strongest joint attack"
+    assert len({tuple((a.kind, a.move_id, a.target) for a in p.actions) for p in plans}) == 6
+    assert any(a.move_id == "followme" for p in plans for a in p.actions)
+    # a fresh Fake Out user gets Fake Out on BOTH of our Pokémon among its plausible actions
+    unit = turn.unit("opp", 0)
+    unit.mon.moves = ["fakeout", "psychic", "protect", "helpinghand"]
+    unit.fresh = True
+    targets = {a.target for _w, a in scenario._plausible_actions(turn, unit) if a.move_id == "fakeout"}
+    assert targets == {("me", 0), ("me", 1)}
+    # Helping Hand is only paired with an attacking partner
+    for p in scenario.opponent_scenarios(turn, 30):
+        moves = [a.move_id for a in p.actions]
+        if "helpinghand" in moves:
+            other = p.actions[1 - moves.index("helpinghand")]
+            assert other.kind == "move" and mechanics.move_data(other.move_id).get("cat") != "Status" \
+                or p is not scenario.opponent_scenarios(turn, 30)[0]
+
+
+def test_identical_plan_outcomes_share_a_line():
+    _data, _obs, _facts, options, turn = recorded("follow_me_moonblast")
+    analysis = scenario.analyze(turn, options, samples=8)
+    lines = scenario.analysis_lines(analysis, turn)
+    cell_lines = [l for l in lines if l.startswith("    S")]
+    assert sum(l.count("S") for l in cell_lines) >= len(cell_lines)
+    assert len(cell_lines) <= len(analysis.pairs) * len(analysis.scenarios)
 
 
 def test_analysis_stops_on_budget_with_a_partial_result():
@@ -556,6 +624,26 @@ def test_versus_report_counts_games_for_the_candidate(tmp_path, capsys):
     assert versus_report.main([str(path)]) == 0
     out = capsys.readouterr().out
     assert "v3 won 2 of 3" in out
+
+
+def test_versus_rows_carry_the_revision_and_the_report_can_filter(tmp_path, capsys):
+    from tools import versus_report
+    rows = []
+    for i, (winner, revision) in enumerate([("v3", None), ("v2", None), ("v3", "3.1")]):
+        for seat, profile in ((0, "v2"), (1, "v3")):
+            row = {"session_id": f"g{i}", "seat": seat, "profile": profile, "versus": ["v2", "v3"],
+                   "result": "win" if profile == winner else "loss", "drafted_first": seat == 0, "fallbacks": 0,
+                   "started_at": "2026-12-01T10:00:00+00:00"}
+            if revision and profile == "v3":
+                row["revision"] = revision
+            rows.append(row)
+    path = tmp_path / "results.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    assert versus_report.main([str(path), "--revision", "3.1"]) == 0
+    assert "v3 won 1 of 1" in capsys.readouterr().out
+    assert versus_report.main([str(path)]) == 0
+    assert "mix v3 revisions" in capsys.readouterr().out
+    assert PROFILES["v3"].revision == "3.1"
 
 
 def test_scenario_env_switch_only_affects_v3(monkeypatch):

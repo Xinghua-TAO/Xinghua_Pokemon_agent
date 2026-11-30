@@ -60,7 +60,7 @@ STAT_DROP_IMMUNE = frozenset({"clearbody", "whitesmoke", "fullmetalbody"})
 
 # Pool moves whose extra effects the one-turn analysis does not model.
 UNMODELED = {
-    "encore": "Encore's lock", "yawn": "Yawn's sleep next turn", "uturn": "U-turn's switch-out",
+    "encore": "Encore's lock on later turns", "yawn": "Yawn's sleep next turn", "uturn": "U-turn's switch-out",
     "partingshot": "Parting Shot's switch-out", "spikes": "Spikes damage on later switch-ins",
     "leechseed": "Leech Seed drain", "wish": "Wish's heal next turn", "haze": "Haze",
     "glaiverush": "Glaive Rush's double damage taken next turn", "toxic": "Toxic damage",
@@ -141,7 +141,7 @@ def block_reason(user: Mon, move_id: str, target: Mon, target_ally: Mon | None, 
         return None
     if target_is_foe and prankster_boosted(user, move_id) and has_type(target, "DARK"):
         return f"Prankster status moves fail against Dark types ({target.name})"
-    if target_is_foe and target.ability == "goodasgold":
+    if target.ability == "goodasgold" and target is not user:  # from allies too (e.g. Helping Hand)
         return f"{target.name}'s Good as Gold blocks status moves"
     if target_is_foe and target.ability == "magicbounce" and move_id in REFLECTABLE:
         return f"{target.name}'s Magic Bounce reflects it back at you"

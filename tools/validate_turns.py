@@ -131,15 +131,19 @@ class ReplayOracle(Oracle):
                     and line.split("|")[2].endswith(f": {name}") and "[from]" not in line)
         return count or default
 
-    def chance(self, p, what, unit=None):
+    def chance(self, p, what, unit=None, target=None):
         block = self._block(unit) if unit is not None else None
         text = "\n".join(block["lines"]) if block else ""
         if what == "accuracy":
+            if target is not None and target.mon is not None:  # a spread move can miss one target only
+                side, name = self._key(target)
+                return not any(line.startswith("|-miss|") and line.split("|")[-1].startswith(side)
+                               and line.split("|")[-1].endswith(f": {name}") for line in block["lines"]) if block else True
             return "[miss]" not in text and "|-miss|" not in text
         if what == "protect":
             return "|-singleturn|" in text or ("|-fail|" not in text and "[still]" not in text)
-        if what == "flinch":
-            return any(reason == "flinch" for reason in self.log.cant.values())
+        if what == "flinch":  # ``unit`` is the Pokémon that may flinch
+            return self.log.cant.get(self._key(unit)) == "flinch"
         if what == "wake":
             side, name = self._key(unit)
             return any(line.startswith(f"|-curestatus|{side}") and f": {name}|slp" in line for line in self.log.lines)
@@ -293,8 +297,9 @@ def validate_session(paths: list[Path], book: CardBook, verbose: bool, stats: Co
                 same = lambda a, b: species_key(a).startswith(species_key(b)) or species_key(b).startswith(species_key(a))
                 if hit_names and not any(same(event.target, n) for n in hit_names):
                     problems.append(f"target: sim {event.actor} hit {event.target}, log hit {sorted(hit_names)}")
-            sim_faints = sorted((side_of[e.side], e.actor) for e in trace.events if e.kind == "faint")
-            if sim_faints != sorted(log.faints):
+            base = lambda name: species_key(name.split("-")[0])  # "Landorus-Therian" is "Landorus" in the log
+            sim_faints = sorted((side_of[e.side], base(e.actor)) for e in trace.events if e.kind == "faint")
+            if sim_faints != sorted((side, base(name)) for side, name in log.faints):
                 problems.append(f"faints: sim {sim_faints} vs log {sorted(log.faints)}")
             stats["faints checked"] += 1
             sim_blocked = {e.actor for e in trace.events if e.kind in ("blocked", "fail", "immune")

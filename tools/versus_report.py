@@ -3,6 +3,8 @@
     python -m tools.versus_report                       # logs/versus/results.jsonl
     python -m tools.versus_report --since 2026-12-01T10:00   # local time
     python -m tools.versus_report --candidate v3        # whose win rate to report (default: the second name)
+    python -m tools.versus_report --revision 3.1        # only games played by this build of the candidate
+                                                       # (rows without a revision are the first build, 3.0)
 
 Each seat of a self-play game appends one row (agent/pokemon/agent.py): the
 version it played and its result. The two seats of a game play different
@@ -79,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--since", help="only games started at/after this time, e.g. 2026-12-01T10:00 (local)")
     parser.add_argument("--candidate", help="the version whose win rate is reported (default: the second in "
                                             "POKEMON_VERSUS, e.g. v3)")
+    parser.add_argument("--revision", help="only games where the candidate played this revision (see profile.py)")
     args = parser.parse_args(argv)
     path = Path(args.path)
     if not path.exists():
@@ -86,6 +89,17 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     rows = since_filter(load(path), args.since)
     candidate = args.candidate or next((r["versus"][1] for r in rows if r.get("versus")), "v3")
+    revision_of = lambda r: r.get("revision") or ("3.0" if r.get("profile") == "v3" else "2")
+    by_session: dict[str, set] = defaultdict(set)
+    for r in rows:
+        if r.get("profile") == candidate:
+            by_session[r.get("session_id")].add(revision_of(r))
+    revisions = sorted({rev for revs in by_session.values() for rev in revs})
+    if args.revision:
+        keep = {sid for sid, revs in by_session.items() if args.revision in revs}
+        rows = [r for r in rows if r.get("session_id") in keep]
+    elif len(revisions) > 1:
+        print(f"NOTE: these results mix {candidate} revisions {revisions}; use --revision to report one build.")
     entries, problems = games(rows, candidate)
     print(f"{len(entries)} games with a result ({path})")
     print(summary("All games", candidate, entries))

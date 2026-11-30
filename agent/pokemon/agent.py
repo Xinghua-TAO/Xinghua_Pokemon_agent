@@ -284,7 +284,8 @@ class PokemonAgent:
                 "our_picks", "their_picks", "our_bring", "our_leads", "started_at", "finished_at")
         row = {k: self.record.get(k) for k in keys}
         row.update(seat=context.seat_position, agent_id=context.agent_id, versus=list(self.versus),
-                   prompt_version=self.prompt_version, model=getattr(self.provider, "model", None))
+                   revision=self.profile.revision, prompt_version=self.prompt_version,
+                   model=getattr(self.provider, "model", None))
         try:
             VERSUS_DIR.mkdir(parents=True, exist_ok=True)
             with open(VERSUS_DIR / "results.jsonl", "a", encoding="utf-8") as f:
