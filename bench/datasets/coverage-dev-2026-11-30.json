@@ -1,0 +1,429 @@
+{
+ "name": "coverage-dev-2026-11-30",
+ "created_at": "2026-11-30T14:34:11-0800",
+ "card_catalog_sha256": "67b198b1dd4108eb70608bf382cc217ec8207aea492d2f572d97748ad2f3058e",
+ "split": "game-level: half A if sha256(session id) is even, else B",
+ "use": "DEVELOPMENT/VALIDATION. These 30 games (v3 revision 3.0 vs v2) were used to set the 3.1 plan weights (half A), to check them (half B) and to choose K=6 (both halves), and they guided the 3.2 fixes. They are not a fresh test set: fresh games are needed for that.",
+ "games": [
+  {
+   "session_id": "001c3c3a-ab2c-4d23-8b6d-619392ad14cf",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203715Z_pokemon_vgc_doubles_draft_agent_001c3c3a-ab2c-4d23-8b6d-619392ad14cf_seat0.jsonl",
+    "1": "logs/raw/20261130T203720Z_pokemon_vgc_doubles_draft_agent_001c3c3a-ab2c-4d23-8b6d-619392ad14cf_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "985026d7b89033fc6b1a5f67fe54d1ebdc9c4929d8c70d1d6048c87b9c6f339f",
+    "1": "99ee92e05df4437f809314bcbcd151318453b431f3df1de51f51912a5174febd"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "0bfd1bbb-2a71-4eae-ad70-0df23afcb30e",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T204049Z_pokemon_vgc_doubles_draft_agent_0bfd1bbb-2a71-4eae-ad70-0df23afcb30e_seat0.jsonl",
+    "1": "logs/raw/20261130T204054Z_pokemon_vgc_doubles_draft_agent_0bfd1bbb-2a71-4eae-ad70-0df23afcb30e_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "38f1f8cfa607d08e5765228bff3524ac603f29d0004737976abf6956a8590280",
+    "1": "30f92f5f3ff13b7c282891252548f926d39f800b623da44c446302939749c67d"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "0c8faef5-e779-4d11-b4c6-ae4ef149161a",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T201920Z_pokemon_vgc_doubles_draft_agent_0c8faef5-e779-4d11-b4c6-ae4ef149161a_seat0.jsonl",
+    "1": "logs/raw/20261130T201925Z_pokemon_vgc_doubles_draft_agent_0c8faef5-e779-4d11-b4c6-ae4ef149161a_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "2f881a666790df2cb1b97cebd2f2b297830b4e57482d7660bea23b544ccae291",
+    "1": "a3a9a8ca2a84bc3e3e2f1289d6523aef5637135b98766b4b5936929f2ee56149"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "10967dda-d0c7-4bfc-b548-3083c83a959b",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T201924Z_pokemon_vgc_doubles_draft_agent_10967dda-d0c7-4bfc-b548-3083c83a959b_seat0.jsonl",
+    "1": "logs/raw/20261130T201921Z_pokemon_vgc_doubles_draft_agent_10967dda-d0c7-4bfc-b548-3083c83a959b_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "47ba828e17f73860d67f261052a985b0cc08c85310f9da33a27635eef0342a40",
+    "1": "660689b79f40d4a0339cc6c520029343bcda51f096af162902413c33997421cd"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "16c8e285-0f8e-4981-83cf-aa1f315c689a",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T201900Z_pokemon_vgc_doubles_draft_agent_16c8e285-0f8e-4981-83cf-aa1f315c689a_seat0.jsonl",
+    "1": "logs/raw/20261130T201905Z_pokemon_vgc_doubles_draft_agent_16c8e285-0f8e-4981-83cf-aa1f315c689a_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "5a3f65c43adf92e62996f3210884ef1a65ae3ab144f0fa79f1e4430acd31cf3c",
+    "1": "c09dfde6ca749e66107b80b17e38162b65df049868b4fc423788568b5ad5aa6b"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "1883ffe7-b733-470d-a0b3-4e954dc87a0b",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T204053Z_pokemon_vgc_doubles_draft_agent_1883ffe7-b733-470d-a0b3-4e954dc87a0b_seat0.jsonl",
+    "1": "logs/raw/20261130T204049Z_pokemon_vgc_doubles_draft_agent_1883ffe7-b733-470d-a0b3-4e954dc87a0b_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "d00c0bb36e4a521719d37bd904c31e0e0cc5be87a4a0e5983998bda0731cafc5",
+    "1": "698661a66a4287437f3ba480e6fdc636656b69ed093df41f12668c519d26532d"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "26998de0-dcdb-4d1b-bdce-5a3f05eb2465",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203751Z_pokemon_vgc_doubles_draft_agent_26998de0-dcdb-4d1b-bdce-5a3f05eb2465_seat0.jsonl",
+    "1": "logs/raw/20261130T203755Z_pokemon_vgc_doubles_draft_agent_26998de0-dcdb-4d1b-bdce-5a3f05eb2465_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "a968903f4d47d55af57ddaec4f092c07a7cc1bb86726f0ceb6d4f0e91c64eb88",
+    "1": "3d447ff08360eed8842c1908df1c4d865b1a47f60273ff56e92a50c812e7f09d"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "33754f6b-5f9b-4909-9f5a-d0a7f86a0491",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203732Z_pokemon_vgc_doubles_draft_agent_33754f6b-5f9b-4909-9f5a-d0a7f86a0491_seat0.jsonl",
+    "1": "logs/raw/20261130T203735Z_pokemon_vgc_doubles_draft_agent_33754f6b-5f9b-4909-9f5a-d0a7f86a0491_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "f730b7398861b74d063d4122073eb7d1aa3eb6ddd93d4799025b23ec26fbb16f",
+    "1": "6bcddcd7a79f880de8a650c49dfe49fe8ed46b364fc97fa55c558dce2aed1c55"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "36c8d2b0-a8d1-40ed-979b-5aa88822c50d",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T201905Z_pokemon_vgc_doubles_draft_agent_36c8d2b0-a8d1-40ed-979b-5aa88822c50d_seat0.jsonl",
+    "1": "logs/raw/20261130T201900Z_pokemon_vgc_doubles_draft_agent_36c8d2b0-a8d1-40ed-979b-5aa88822c50d_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "12cef1ad688248696b51da376c87989a4babba567613854150f8a56bdc510de6",
+    "1": "efb2980dee15f7c33d0c1438cabfd4c91ded8d339be6665c509cfde53df3c72d"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "3d5ff24a-673d-4d81-9c73-0d7f2141a0ce",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203734Z_pokemon_vgc_doubles_draft_agent_3d5ff24a-673d-4d81-9c73-0d7f2141a0ce_seat0.jsonl",
+    "1": "logs/raw/20261130T203732Z_pokemon_vgc_doubles_draft_agent_3d5ff24a-673d-4d81-9c73-0d7f2141a0ce_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "5c7371d8c8179ffeef4a7a1d5c731c486d392f0fcb5e389557590abcf60ef2d6",
+    "1": "b59b51217c6ed5288888df7a2a5e192713550398b0cd05b9253d2d7f28b1821c"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "5c26382e-d225-499c-a664-32bbdf09d456",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T201905Z_pokemon_vgc_doubles_draft_agent_5c26382e-d225-499c-a664-32bbdf09d456_seat0.jsonl",
+    "1": "logs/raw/20261130T201902Z_pokemon_vgc_doubles_draft_agent_5c26382e-d225-499c-a664-32bbdf09d456_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "351161f1cca700a3ccb3717cfca6beffe203f5b09863c17ea7f825edc0d620ff",
+    "1": "6f3d4e201ccaaeec6b3263346cfc2b8fb9de7a788acaac716dfaa59a49265bb5"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "5ffde16f-9ca1-40ed-9134-e11fdb9915e1",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203750Z_pokemon_vgc_doubles_draft_agent_5ffde16f-9ca1-40ed-9134-e11fdb9915e1_seat0.jsonl",
+    "1": "logs/raw/20261130T203754Z_pokemon_vgc_doubles_draft_agent_5ffde16f-9ca1-40ed-9134-e11fdb9915e1_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "b49a4a9a5d981f27d46cc09021f3f5a50462b1d9ffc829b2342c9d081c334638",
+    "1": "6cc93b26ae173eb305b2c3cf963e688a025de46f194cc41fd06b82457eba6d3d"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "631bff13-92b9-4e08-9daf-e569fca6e66b",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203755Z_pokemon_vgc_doubles_draft_agent_631bff13-92b9-4e08-9daf-e569fca6e66b_seat0.jsonl",
+    "1": "logs/raw/20261130T203749Z_pokemon_vgc_doubles_draft_agent_631bff13-92b9-4e08-9daf-e569fca6e66b_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "0f63b180c854be71d74f63ec86021f933b88537f87eb61abefd95fed990e276c",
+    "1": "12ea0d9900d9453f5174571fa36fbaa053b474fc357389b38709ffb0dbfe38d7"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "6442b397-1d40-4f52-b55c-3d7b94d9ec24",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T204054Z_pokemon_vgc_doubles_draft_agent_6442b397-1d40-4f52-b55c-3d7b94d9ec24_seat0.jsonl",
+    "1": "logs/raw/20261130T204049Z_pokemon_vgc_doubles_draft_agent_6442b397-1d40-4f52-b55c-3d7b94d9ec24_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "38e5f15bd1bbd088a1c91e59215028b0a19298206420fea929804b34d9cd9060",
+    "1": "4f3611085179d872dd4ada50b0fddef7fce5919165930abd1c1ab37f9db0a03d"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "6cc9cff9-d1b2-4b91-b98c-3401298df1d6",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T204054Z_pokemon_vgc_doubles_draft_agent_6cc9cff9-d1b2-4b91-b98c-3401298df1d6_seat0.jsonl",
+    "1": "logs/raw/20261130T204050Z_pokemon_vgc_doubles_draft_agent_6cc9cff9-d1b2-4b91-b98c-3401298df1d6_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "fb382abfe722c0aacbe2771d971b392ae1dbfa11a54378acd7f8e5c71c71efa0",
+    "1": "a61d00778700ac999f241f9f7d304a7e7815f2d78270fa1a9edf919e2e286fe9"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "7db65dbb-657b-4b52-949f-7103e16030a0",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203754Z_pokemon_vgc_doubles_draft_agent_7db65dbb-657b-4b52-949f-7103e16030a0_seat0.jsonl",
+    "1": "logs/raw/20261130T203750Z_pokemon_vgc_doubles_draft_agent_7db65dbb-657b-4b52-949f-7103e16030a0_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "ea0fd95ec1d4d2b8ffefc48afd8b8238241a795918c5ec6805f52911a42dd68a",
+    "1": "bfbbf9fc10a089763207a4728b501a3c75f4b1569f3902f4ad27c025b94e67b5"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "84d9b396-6f4b-4295-b413-3927690f42a7",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T201921Z_pokemon_vgc_doubles_draft_agent_84d9b396-6f4b-4295-b413-3927690f42a7_seat0.jsonl",
+    "1": "logs/raw/20261130T201924Z_pokemon_vgc_doubles_draft_agent_84d9b396-6f4b-4295-b413-3927690f42a7_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "c3aaf84f494b3657820bea20387cbc633bd26606b05388dcdd69c93006320f12",
+    "1": "f878a7025ea4c81a572ab6bd44aadd79f90ee06084c703d4c078a28423f798fc"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "894f73f5-7f35-4978-baa0-e762b7b1b8f5",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T204049Z_pokemon_vgc_doubles_draft_agent_894f73f5-7f35-4978-baa0-e762b7b1b8f5_seat0.jsonl",
+    "1": "logs/raw/20261130T204053Z_pokemon_vgc_doubles_draft_agent_894f73f5-7f35-4978-baa0-e762b7b1b8f5_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "ffa4aadde58023c1acdc0a4233380d39044efc3f51481dcedee47ed86207bf07",
+    "1": "5f23411103becfc8d83efa3ddcfffcec13367e86eacddcfc775b22d8e14e5136"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "9bca4a60-4d00-4df4-9985-636151239d2b",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203753Z_pokemon_vgc_doubles_draft_agent_9bca4a60-4d00-4df4-9985-636151239d2b_seat0.jsonl",
+    "1": "logs/raw/20261130T203749Z_pokemon_vgc_doubles_draft_agent_9bca4a60-4d00-4df4-9985-636151239d2b_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "78b5882cc59dcca5a11c42f8a8e044636bd5d4a90d1a7ee5a55cc967216fa4fa",
+    "1": "59bf6a6aa35f294a9c9159bdc2da28d39a268c85c2033dfe81e2b07590f8cd44"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "9ff24aac-2112-44fb-811a-e11a3ce958dc",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T201847Z_pokemon_vgc_doubles_draft_agent_9ff24aac-2112-44fb-811a-e11a3ce958dc_seat0.jsonl",
+    "1": "logs/raw/20261130T201851Z_pokemon_vgc_doubles_draft_agent_9ff24aac-2112-44fb-811a-e11a3ce958dc_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "b81ea4ded26f88751de0e5a66a0cfd1e072a7a87e37d14f0006c52d78c41b810",
+    "1": "64de0783a751d11c179e85420a0874ecf285c375a096a6d6c229dfc89e49c85d"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "a490c58d-f1d3-4587-8f00-0953ec16a592",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203730Z_pokemon_vgc_doubles_draft_agent_a490c58d-f1d3-4587-8f00-0953ec16a592_seat0.jsonl",
+    "1": "logs/raw/20261130T203733Z_pokemon_vgc_doubles_draft_agent_a490c58d-f1d3-4587-8f00-0953ec16a592_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "54fc6c70a5cc252124787f48a675d1c8fa6b8f196cf1e515cec9ebb579bc6cea",
+    "1": "a3d27e88e64b3784acbcb4fa4f50b6abd9db47f6217cbe5af01fee6ae410abc0"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "ac9817ea-47d5-4c50-9923-8ceb668dbc1d",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T204054Z_pokemon_vgc_doubles_draft_agent_ac9817ea-47d5-4c50-9923-8ceb668dbc1d_seat0.jsonl",
+    "1": "logs/raw/20261130T204049Z_pokemon_vgc_doubles_draft_agent_ac9817ea-47d5-4c50-9923-8ceb668dbc1d_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "26c9b31bbd571efab8acb3f25578e6ccad20f9c7e54c1de2994abc4c9ae5f374",
+    "1": "f66b5e5f55ca1b83803d3e92eb8ab6ddb6eb8d62478c473b6ad0af8a1e4f9d8f"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "b7eceb3c-c254-4f74-805f-189e201ec733",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203749Z_pokemon_vgc_doubles_draft_agent_b7eceb3c-c254-4f74-805f-189e201ec733_seat0.jsonl",
+    "1": "logs/raw/20261130T203754Z_pokemon_vgc_doubles_draft_agent_b7eceb3c-c254-4f74-805f-189e201ec733_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "aa889a2f2e749136583544b988bb4cbadb5964e7e0456f81f62b3a758633dc9f",
+    "1": "a157bb9fcd84c26e2a01b40df1628325e16ac7d7fbf4543b4a94f0da8879d442"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "b9da2d8f-69ee-459c-baad-e9b8b7a163d8",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T201923Z_pokemon_vgc_doubles_draft_agent_b9da2d8f-69ee-459c-baad-e9b8b7a163d8_seat0.jsonl",
+    "1": "logs/raw/20261130T201920Z_pokemon_vgc_doubles_draft_agent_b9da2d8f-69ee-459c-baad-e9b8b7a163d8_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "f6a47b8f1b4f4753d069b787f4b2ae8bd229c51e55d025551fdb24e2984f855f",
+    "1": "b79933c5cb435000a807708c3ca7b8c00515687fa44ece32f3b0e9b4a3cd7236"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "c2f8190a-083c-45ed-a0a5-efea7f4d815d",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T201921Z_pokemon_vgc_doubles_draft_agent_c2f8190a-083c-45ed-a0a5-efea7f4d815d_seat0.jsonl",
+    "1": "logs/raw/20261130T201925Z_pokemon_vgc_doubles_draft_agent_c2f8190a-083c-45ed-a0a5-efea7f4d815d_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "cf200c10bd3198262b5bae56d3335c716f7701cf3611b74686a77f928e0868e2",
+    "1": "7924d032438e68b12b895f9833c51317420a42d057c39b75d9c83996dfb234b9"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "c9f7dc26-d992-4684-8ed6-cb2e67fd2bff",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T204054Z_pokemon_vgc_doubles_draft_agent_c9f7dc26-d992-4684-8ed6-cb2e67fd2bff_seat0.jsonl",
+    "1": "logs/raw/20261130T204050Z_pokemon_vgc_doubles_draft_agent_c9f7dc26-d992-4684-8ed6-cb2e67fd2bff_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "36e72799251de6145a38465147ae8af787fefc1f00e888e104f52bf04ec46e87",
+    "1": "9ea82e8f987048960d8dc4d47f025fb2d5ecf81e088474d8f87a494e633f4265"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "d72db2d9-0ec9-4103-9091-d35e512e998f",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203731Z_pokemon_vgc_doubles_draft_agent_d72db2d9-0ec9-4103-9091-d35e512e998f_seat0.jsonl",
+    "1": "logs/raw/20261130T203734Z_pokemon_vgc_doubles_draft_agent_d72db2d9-0ec9-4103-9091-d35e512e998f_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "d6043264491472857a91e87f78b20f572959134633c292bc290f7975f4e1f136",
+    "1": "4695380dfa5a7e7a71dce0256f3cd25076af3660f179ffe52a42e9aacca19683"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "d7b754e2-79c8-47c0-afc7-bd1f23acff92",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T204049Z_pokemon_vgc_doubles_draft_agent_d7b754e2-79c8-47c0-afc7-bd1f23acff92_seat0.jsonl",
+    "1": "logs/raw/20261130T204053Z_pokemon_vgc_doubles_draft_agent_d7b754e2-79c8-47c0-afc7-bd1f23acff92_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "47318275ef0547370ce39561bee793c7bae53f6f9c5c12e10e26f83e37244ce1",
+    "1": "41c7566bab5b54e580ad53593826155145cf4ae117e5c6800e18058aa74366cd"
+   },
+   "half": "A"
+  },
+  {
+   "session_id": "da1efbf1-4a7f-4807-969f-a94d59ddc615",
+   "v3_seat": 1,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T203733Z_pokemon_vgc_doubles_draft_agent_da1efbf1-4a7f-4807-969f-a94d59ddc615_seat0.jsonl",
+    "1": "logs/raw/20261130T203730Z_pokemon_vgc_doubles_draft_agent_da1efbf1-4a7f-4807-969f-a94d59ddc615_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "4a2d8614f5fec9a5c136f8da7e9078943881ce6679055b001de19d0295930563",
+    "1": "952feea67feae3806a8260a374f1d93a9fed2474111697780d9afd818ccb68ec"
+   },
+   "half": "B"
+  },
+  {
+   "session_id": "f184e9e0-49ae-4c1a-ae9c-9b0ff54348d4",
+   "v3_seat": 0,
+   "v3_revision": "3.0",
+   "files": {
+    "0": "logs/raw/20261130T201906Z_pokemon_vgc_doubles_draft_agent_f184e9e0-49ae-4c1a-ae9c-9b0ff54348d4_seat0.jsonl",
+    "1": "logs/raw/20261130T201901Z_pokemon_vgc_doubles_draft_agent_f184e9e0-49ae-4c1a-ae9c-9b0ff54348d4_seat1.jsonl"
+   },
+   "sha256": {
+    "0": "5ae54e21c017520066f4d48475bb11f9369c9a4683a02bab4cb8dd43e106fbb3",
+    "1": "ab6a23646d30cb7aa935e0eb82ccdf7b880d86165a679b78962ed8bb642d0244"
+   },
+   "half": "B"
+  }
+ ]
+}

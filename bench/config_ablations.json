@@ -1,0 +1,9 @@
+{
+ "name": "v3-2-ablations (prepared, NOT RUN)",
+ "note": "Each ablation changes one switch of revision 3.2 (agent/pokemon/profile.py). Freeze with tools.agent_benchmark freeze --config bench/config_ablations.json, then schedule each against V3_NEXT with its own budget. Results from these runs, if they select the final agent, need fresh confirmation games. The old-vs-new scenario generator comparison at equal K is offline (tools.scenario_coverage --compare-generators).",
+ "builds": {
+  "V3_NEXT_NO_SCENARIOS": {"worktree": true, "profile": "v3-noscenarios", "role": "ablation"},
+  "V3_NEXT_NO_REVIEW": {"worktree": true, "profile": "v3-noreview", "role": "ablation"},
+  "V3_NEXT_BATTLE_ONLY": {"worktree": true, "profile": "v3-battleonly", "role": "ablation"}
+ }
+}

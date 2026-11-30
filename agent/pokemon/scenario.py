@@ -33,11 +33,12 @@ from .analysis import BattleFacts, assume_booster
 from .calc import RUIN, SPREAD_TARGETS, Damage, Field, Mon, Side, build_mon, damage, priority, speed
 from .cards import CardBook, species_key
 from .mechanics import (
-    DRAIN, FLINCH, HEALING, INTIMIDATE_IMMUNE, PROTECTING, RECOIL, REDIRECTION, SCREENS, SELF_BOOSTS,
+    DRAIN, FLINCH, SECONDARY_STATUS, secondary_status_immune, HEALING, INTIMIDATE_IMMUNE, PROTECTING, RECOIL, REDIRECTION, SCREENS, SELF_BOOSTS,
     STAT_DROP_IMMUNE, STAT_MOVES, STATUS_MOVES, TARGET_DROPS, UNMODELED, block_reason, flinch_blocked,
     redirect_ignored, secondary_blocked,
 )
 from .options import Option, combo_error
+from .support import turn_partials
 
 ME, OPP = "me", "opp"
 _WEATHER_MOVES = {"sunnyday": "sun", "raindance": "rain", "sandstorm": "sand", "snowscape": "snow"}
@@ -63,6 +64,12 @@ def hp_interval(fraction: float, max_hp: int) -> tuple[int, int]:
 
 # ------------------------------------------------------------------ state
 
+def member_id(side: str, mon: Mon | None) -> str:
+    """Stable identity of a team member: its side and species. A slot is only a
+    position on the field; whoever stands there changes when Pokémon switch."""
+    return f"{side}:{species_key(mon.species)}" if mon is not None else f"{side}:unknown"
+
+
 @dataclass
 class Unit:
     side: str
@@ -77,6 +84,7 @@ class Unit:
     sleep_turns: int = 0  # turns it already failed to move while asleep (see _wake_chance)
     last_move: str | None = None  # its last move since it came in (what Encore locks it into)
     encore: str | None = None  # locked into this move by Encore
+    encore_since: int | None = None  # turn the Encore started (gen 9 Encore lasts 3 turns)
     # per-turn flags
     acted: bool = False
     protected: bool = False
@@ -88,6 +96,10 @@ class Unit:
     @property
     def name(self) -> str:
         return self.mon.name if self.mon else "an unknown Pokémon"
+
+    @property
+    def member(self) -> str:
+        return member_id(self.side, self.mon)
 
     @property
     def alive(self) -> bool:
@@ -108,6 +120,9 @@ class TurnState:
     wide_guard: dict[str, bool] = field(default_factory=lambda: {ME: False, OPP: False})
     unresolved: list[str] = field(default_factory=list)  # set-level unknowns, once per turn
     opp_bench: dict[str, Mon] = field(default_factory=dict)  # their possible switch-ins (sets from the draft)
+    left_field: dict[str, Mon] = field(default_factory=dict)  # member -> its state when it switched out this turn
+    entered: list[str] = field(default_factory=list)  # members that switched in this turn
+    turn: int = 0
 
     def clone(self) -> "TurnState":
         units = {}
@@ -118,7 +133,8 @@ class TurnState:
                               moves=list(unit.mon.moves))
             units[key] = replace(unit, mon=mon)
         return TurnState(units, copy.deepcopy(self.field), {k: copy.copy(v) for k, v in self.sides.items()},
-                         self.bench, dict(self.fallen), dict(self.wide_guard), list(self.unresolved), self.opp_bench)
+                         self.bench, dict(self.fallen), dict(self.wide_guard), list(self.unresolved), self.opp_bench,
+                         {}, [], self.turn)
 
     def unit(self, side: str, slot: int) -> Unit:
         return self.units[(side, slot)]
@@ -147,17 +163,64 @@ def _wake_chance(turns_asleep: int) -> float:
     return {0: 0.0, 1: 1 / 3, 2: 0.5}.get(turns_asleep, 1.0)
 
 
-def _sleep_turns(protocol_log: list[str]) -> dict[tuple[str, str], int]:
-    """(side id, name) -> failed move attempts since it last fell asleep."""
-    out: dict[tuple[str, str], int] = {}
+@dataclass
+class LogMember:
+    """What the battle log says about one team member (keyed by side id + species)."""
+    last_move: str | None = None
+    sleep_turns: int = 0
+    encore: str | None = None
+    encore_since: int | None = None
+
+
+def log_members(protocol_log: list[str]) -> dict[tuple[str, str], LogMember]:
+    """(side id, species id) -> log facts. Log lines name a Pokémon by its
+    nickname ("p1a: Landorus"); each switch line maps that nickname to its
+    species ("Landorus-Therian, L50"), and that mapping, not the slot or the
+    nickname, is the identity used here."""
+    species_of: dict[tuple[str, str], str] = {}
+    out: dict[tuple[str, str], LogMember] = {}
+    turn = 0
+
+    def who(token: str) -> tuple[str, str] | None:
+        side, _, nick = token.partition(": ")
+        key = (side[:2], nick)
+        return (side[:2], species_of[key]) if key in species_of else None
+
     for line in protocol_log or []:
         parts = line.split("|") if isinstance(line, str) else []
-        if len(parts) > 3 and parts[1] == "-status" and parts[3].startswith("slp"):
-            out[(parts[2][:2], parts[2].split(": ", 1)[-1])] = 0
-        elif len(parts) > 3 and parts[1] == "cant" and parts[3] == "slp":
-            key = (parts[2][:2], parts[2].split(": ", 1)[-1])
-            out[key] = out.get(key, 0) + 1
+        if len(parts) < 3:
+            continue
+        tag = parts[1]
+        if tag == "turn":
+            turn = int(parts[2]) if parts[2].isdigit() else turn
+            continue
+        if tag in ("switch", "drag") and len(parts) > 3:
+            side, _, nick = parts[2].partition(": ")
+            species = species_key(parts[3].split(",")[0])
+            species_of[(side[:2], nick)] = species
+            previous = out.get((side[:2], species))  # switching resets last move and Encore, not sleep (gen 9)
+            out[(side[:2], species)] = LogMember(sleep_turns=previous.sleep_turns if previous else 0)
+            continue
+        member = who(parts[2])
+        if member is None:
+            continue
+        facts = out.setdefault(member, LogMember())
+        if tag == "move" and len(parts) > 3 and "[from]" not in line:
+            facts.last_move = species_key(parts[3])
+        elif tag == "-status" and len(parts) > 3 and parts[3].startswith("slp"):
+            facts.sleep_turns = 0
+        elif tag == "cant" and len(parts) > 3 and parts[3] == "slp":
+            facts.sleep_turns += 1
+        elif tag == "-start" and len(parts) > 3 and "Encore" in parts[3]:
+            facts.encore, facts.encore_since = facts.last_move, turn
+        elif tag == "-end" and len(parts) > 3 and "Encore" in parts[3]:
+            facts.encore, facts.encore_since = None, None
     return out
+
+
+def _sleep_turns(protocol_log: list[str]) -> dict[tuple[str, str], int]:
+    """(side id, species id) -> failed move attempts since it last fell asleep."""
+    return {key: facts.sleep_turns for key, facts in log_members(protocol_log).items()}
 
 
 def build_state(facts: BattleFacts, obs: dict, book: CardBook, *, my_fresh: list[bool] | None = None,
@@ -184,12 +247,6 @@ def build_state(facts: BattleFacts, obs: dict, book: CardBook, *, my_fresh: list
                                   facts.their_protect_streak[slot] if slot < len(facts.their_protect_streak) else 0,
                                   known_set=bool(opp and opp.known_set))
     _choice_locks(units, obs)
-    asleep = _sleep_turns(obs.get("protocol_log") or [])
-    my_id = next((k.split(":")[0] for k in (obs.get("team") or {}) if ":" in k), None)
-    for unit in units.values():
-        if unit.mon is not None:
-            side_id = my_id if unit.side == ME else {"p1": "p2", "p2": "p1"}.get(my_id or "")
-            unit.sleep_turns = asleep.get((side_id, unit.mon.name), 0)
     bench: dict[str, Mon] = {}
     active = {species_key(u.mon.species) for u in units.values() if u.side == ME and u.mon}
     for entry in (obs.get("team") or {}).values():
@@ -225,30 +282,27 @@ def build_state(facts: BattleFacts, obs: dict, book: CardBook, *, my_fresh: list
                 mon.hp = mon.max_hp
                 opp_bench[key] = mon
     state = TurnState(units, copy.deepcopy(facts.field), {ME: copy.copy(facts.my_side), OPP: copy.copy(facts.their_side)},
-                      bench, fallen, unresolved=unresolved, opp_bench=opp_bench)
+                      bench, fallen, unresolved=unresolved, opp_bench=opp_bench,
+                      turn=obs.get("turn") if isinstance(obs.get("turn"), int) else 0)
     return state
 
 
 def _choice_locks(units: dict, obs: dict) -> None:
-    """Each Pokémon's last move since it came in (Encore locks it into that move),
+    """Per active member, from the log: its last move since it came in (Encore
+    locks it into that move), an Encore already running, its sleep counter,
     and the Choice lock of a Choice item holder that already attacked."""
-    log = [line for line in obs.get("protocol_log") or [] if isinstance(line, str)]
+    members = log_members(obs.get("protocol_log") or [])
     my_side = next((k.split(":")[0] for k in (obs.get("team") or {}) if ":" in k), None)
-    last: dict[tuple[str, str], str] = {}
-    for line in log:
-        parts = line.split("|")
-        if len(parts) > 3 and parts[1] in ("switch", "drag"):
-            last.pop((parts[2][:2], parts[2].split(": ", 1)[-1]), None)
-        elif len(parts) > 3 and parts[1] == "move" and "[from]" not in line:
-            last[(parts[2][:2], parts[2].split(": ", 1)[-1])] = species_key(parts[3])
     for unit in units.values():
         if unit.mon is None:
             continue
         side_id = my_side if unit.side == ME else {"p1": "p2", "p2": "p1"}.get(my_side or "")
-        move = last.get((side_id, unit.mon.name))
-        unit.last_move = move
-        if move and unit.mon.item.startswith("choice"):
-            unit.choice_lock = move
+        facts = members.get((side_id, species_key(unit.mon.species)), LogMember())
+        unit.last_move = facts.last_move
+        unit.sleep_turns = facts.sleep_turns
+        unit.encore, unit.encore_since = facts.encore, facts.encore_since
+        if facts.last_move and unit.mon.item.startswith("choice"):
+            unit.choice_lock = facts.last_move
 
 
 # ------------------------------------------------------------------ actions
@@ -318,6 +372,10 @@ class Oracle:
 
     def hits(self, move_id: str, attacker: Unit, defender: Unit, default: int) -> int:
         return default
+
+    def roll_hit(self, result: Damage, attacker: Unit, defender: Unit, move_id: str, index: int) -> int:
+        """Damage of hit number ``index`` of a multi-hit move (``result`` holds one hit's rolls)."""
+        return self.roll(result, attacker, defender, move_id)
 
 
 def hit_distribution(move_id: str, attacker: Mon) -> list[tuple[int, float]] | None:
@@ -470,6 +528,8 @@ def _faint(state: TurnState, unit: Unit, events: list[Event]) -> None:
 
 def _switch_in(state: TurnState, action: Action, events: list[Event]) -> None:
     unit = state.unit(action.side, action.slot)
+    if unit.mon is not None:  # the outgoing member keeps its own state on the bench
+        state.left_field[unit.member] = unit.mon
     if action.kind == "switch_unknown":
         events.append(Event("act", unit.name, f"{unit.name} switches out (replacement unknown)", side=unit.side,
                             slot=unit.slot))
@@ -486,6 +546,7 @@ def _switch_in(state: TurnState, action: Action, events: list[Event]) -> None:
     new = Unit(action.side, action.slot, mon, (mon.hp, mon.hp), fresh=True)
     new.acted = True  # a switch is its action this turn
     state.units[(action.side, action.slot)] = new
+    state.entered.append(new.member)
     state.refresh_ruin()
     if mon.ability == "intimidate":
         for foe in state.foes(new):
@@ -726,15 +787,16 @@ def _run_attack(state: TurnState, unit: Unit, action: Action, events: list[Event
             continue
         full = target.mon.hp >= target.mon.max_hp
         count = oracle.hits(move_id, unit, target, result.hits)
-        if result.hits > 1 and count != result.hits:  # calc assumed its average hit count
-            result = Damage([r // result.hits * count for r in result.rolls], result.defender_max,
-                            result.defender_hp, result.effectiveness, count, result.note)
-        amount = min(target.mon.hp, oracle.roll(result, unit, target, move_id))
-        target.mon.hp -= amount
+        per_hit_contact = False
+        if result.hits > 1 or count > 1:
+            amount, per_hit_contact = _multi_hit(state, unit, target, move_id, spread, count, contact, events, oracle)
+        else:
+            amount = min(target.mon.hp, oracle.roll(result, unit, target, move_id))
+            target.mon.hp -= amount
         dealt_total += amount
         events.append(Event("hit", unit.name, f"{name} -> {target.name}", target=target.name, side=target.side,
                             slot=target.slot, amount=amount, lo=result.lo, hi=result.hi, move_id=move_id))
-        if full and target.mon.hp == 1 and target.mon.item == "focussash":
+        if result.hits == 1 and count <= 1 and full and target.mon.hp == 1 and target.mon.item == "focussash":
             target.mon.item = ""
             events.append(Event("effect", target.name, f"{target.name} hangs on with Focus Sash"))
         if target.mon.item == "airballoon":
@@ -744,8 +806,13 @@ def _run_attack(state: TurnState, unit: Unit, action: Action, events: list[Event
         if target.mon.hp <= 0:
             fainted.append(target)
         else:
-            _after_hit(state, unit, target, move_id, contact, events, oracle)
-        if contact and unit.alive and target.mon is not None:
+            _after_hit(state, unit, target, move_id, contact, events, oracle, stamina=not (result.hits > 1 or count > 1))
+        if not unit.alive:  # contact damage between hits knocked the attacker out
+            for target_down in fainted:
+                _faint(state, target_down, events)
+            _faint(state, unit, events)
+            return
+        if contact and unit.alive and target.mon is not None and not per_hit_contact:
             recoil = 0
             if target.mon.item == "rockyhelmet":
                 recoil += unit.mon.max_hp // 6
@@ -776,8 +843,47 @@ def _run_attack(state: TurnState, unit: Unit, action: Action, events: list[Event
             _apply_boosts(state, unit, SELF_BOOSTS[move_id], events, by_foe=False, source=name)
 
 
+def _multi_hit(state: TurnState, unit: Unit, target: Unit, move_id: str, spread: bool, count: int, contact: bool,
+               events: list[Event], oracle: Oracle) -> tuple[int, bool]:
+    """Resolve a multi-hit move one hit at a time, as the simulator does: each
+    hit has its own damage roll and sees the state the previous hits left
+    (Stamina's Defense boost, Multiscale only at full HP, Focus Sash/Sturdy only
+    from full HP, Rocky Helmet / Rough Skin per contact hit, the target or the
+    attacker fainting part-way). Returns (total damage, contact damage applied)."""
+    total = 0
+    for index in range(count):
+        if target.mon.hp <= 0 or not unit.alive:
+            break
+        result = damage(unit.mon, target.mon, move_id, state.field, state.sides[target.side], spread=spread,
+                        bp_mult=unit.helped, ext=True)
+        if result is None or result.effectiveness == 0:
+            break
+        one = Damage([r // result.hits for r in result.rolls], result.defender_max, target.mon.hp,
+                     result.effectiveness, 1)
+        full = target.mon.hp >= target.mon.max_hp
+        amount = oracle.roll_hit(one, unit, target, move_id, index)
+        if full and amount >= target.mon.hp and (target.mon.item == "focussash" or target.mon.ability == "sturdy"):
+            amount = target.mon.hp - 1
+            if target.mon.item == "focussash":
+                target.mon.item = ""
+                events.append(Event("effect", target.name, f"{target.name} hangs on with Focus Sash"))
+        amount = max(0, min(target.mon.hp, amount))
+        target.mon.hp -= amount
+        total += amount
+        if target.mon.hp > 0 and target.mon.ability == "stamina":
+            target.mon.boosts["def"] = min(6, target.mon.boosts.get("def", 0) + 1)
+        if contact and unit.alive:
+            recoil = (unit.mon.max_hp // 6 if target.mon.item == "rockyhelmet" else 0) + \
+                (unit.mon.max_hp // 8 if target.mon.ability in ("roughskin", "ironbarbs") else 0)
+            if recoil:
+                unit.mon.hp -= min(unit.mon.hp, recoil)
+    if count > 1:
+        events.append(Event("effect", unit.name, f"{_move_name(move_id)} hits {target.name} {index + 1} time(s)"))
+    return total, contact
+
+
 def _after_hit(state: TurnState, unit: Unit, target: Unit, move_id: str, contact: bool, events: list[Event],
-               oracle: Oracle) -> None:
+               oracle: Oracle, stamina: bool = True) -> None:
     tmon = target.mon
     if move_id in FLINCH and not target.acted:
         blocked = flinch_blocked(tmon)
@@ -791,7 +897,18 @@ def _after_hit(state: TurnState, unit: Unit, target: Unit, move_id: str, contact
         if oracle.chance(chance / 100, "secondary", unit):
             _apply_boosts(state, target, boosts, events, by_foe=target.side != unit.side,
                           source=_move_name(move_id))
-    if tmon.ability == "stamina":
+    if move_id in SECONDARY_STATUS and not secondary_blocked(tmon):
+        chance, status = SECONDARY_STATUS[move_id]
+        if oracle.chance(chance / 100, "secondary status", unit, target):
+            pick = status if isinstance(status, str) else status[0]
+            if not isinstance(status, str) and isinstance(oracle, RandomOracle):
+                pick = oracle.rng.choice(status)
+            if not secondary_status_immune(pick, tmon, state.field):
+                tmon.status = pick
+                events.append(Event("effect", target.name, f"{target.name} is {pick} ({_move_name(move_id)})"))
+                if tmon.item == "lumberry":
+                    tmon.status, tmon.item = "", ""
+    if stamina and tmon.ability == "stamina":
         tmon.boosts["def"] = min(6, tmon.boosts.get("def", 0) + 1)
     _check_berry(target, events)
 
@@ -863,6 +980,15 @@ def simulate(start: TurnState, ours: tuple[Action, Action], theirs: tuple[Action
                                     side=unit.side, slot=unit.slot))
                 unit.acted = True
                 continue
+        if unit.mon.status == "frz":
+            if oracle.chance(0.2, "thaw", unit):
+                unit.mon.status = ""
+                events.append(Event("effect", unit.name, f"{unit.name} thaws out"))
+            else:
+                events.append(Event("skip", unit.name, f"{label}: not executed ({unit.name} is frozen)",
+                                    side=unit.side, slot=unit.slot))
+                unit.acted = True
+                continue
         if unit.mon.status == "par" and oracle.chance(0.25, "full paralysis", unit):
             events.append(Event("skip", unit.name, f"{label}: not executed (fully paralyzed)", side=unit.side,
                                 slot=unit.slot))
@@ -922,7 +1048,8 @@ def _best_attacks(state: TurnState, unit: Unit) -> list[tuple[float, Action]]:
     mon = unit.mon
     if mon is None:
         return out
-    moves = [unit.choice_lock] if unit.choice_lock else mon.moves
+    locked = unit.encore or unit.choice_lock
+    moves = [locked] if locked else mon.moves
     for move_id in moves:
         data = dex.move(move_id) or {}
         if data.get("cat") not in ("Physical", "Special"):
@@ -987,27 +1114,53 @@ def _with_label(state: TurnState, actions: tuple[Action, Action]) -> str:
 # the plans; they are not probabilities and the model never sees them.
 PLAN_WEIGHTS = {
     "attack": (1.0, 0.6, 0.4, 0.25),  # best attack, 2nd, 3rd, 4th (each with its own target)
-    "protect_threatened": 0.6, "protect": 0.35,  # divided by 3 per Protect already in a row
+    "other_target": 0.5,  # best attack on our OTHER Pokémon when the top four all aim at one
+    "protect_threatened": 0.6, "protect": 0.35,  # how likely they CHOOSE Protect (not whether it works)
+    "repeat_protect": 0.5,  # x per Protect already in a row: players repeat it less (success odds shown apart)
     "fakeout_main": 1.5, "fakeout_other": 1.0,  # Fake Out on our biggest threat / the other one
     "redirect": 0.9, "helpinghand": 0.9, "speed_control": 0.6, "screen": 0.6, "status": 0.35, "switch": 0.3,
 }
 _STATUS_PLAYS = ("thunderwave", "spore", "willowisp", "taunt", "encore", "yawn", "partingshot", "leechseed")
 
 
+def _move_actions(state: TurnState, unit: Unit, move_id: str) -> list[Action]:
+    """Every way this unit can use the move: one action per possible target."""
+    data = dex.move(move_id) or {}
+    if data.get("target") in ("normal", "any", "adjacentFoe", "randomNormal"):
+        return [Action(unit.side, unit.slot, "move", move_id, (foe.side, foe.slot))
+                for foe in state.foes(unit) if foe.present] or [Action(unit.side, unit.slot, "move", move_id)]
+    return [Action(unit.side, unit.slot, "move", move_id)]
+
+
 def _plausible_actions(state: TurnState, unit: Unit) -> list[tuple[float, Action]]:
-    """One opponent's plausible actions this turn, each with a plausibility weight."""
+    """One opponent's plausible actions this turn, each with a weight for how
+    likely code thinks it is to be CHOSEN (not whether it would work).
+    Known restrictions come first: a Choice lock or an Encore allows only that
+    move (any target) or a switch, whatever its value; an empty attack list
+    never turns a living Pokémon into a pass."""
     if not unit.alive:
         return [(1.0, Action(unit.side, unit.slot, "pass"))]
+    can_switch = _opponent_bench(state) > 0
+    locked = unit.encore or unit.choice_lock
+    if locked:
+        out = [(1.0, a) for a in _move_actions(state, unit, locked)]
+        if can_switch:
+            out.append((PLAN_WEIGHTS["switch"], Action(unit.side, unit.slot, "switch_unknown")))
+        return out
     best = [(v, a) for v, a in _best_attacks(state, unit) if v > 0 and a.move_id != "fakeout"]
-    if unit.choice_lock:
-        return [(1.0, a) for _v, a in best[:2]] or [(1.0, Action(unit.side, unit.slot, "pass"))]
     w = PLAN_WEIGHTS
     out = [(w["attack"][rank], a) for rank, (_v, a) in enumerate(best[:4])]
+    for mine in (state.unit(ME, 0), state.unit(ME, 1)):  # pressure on either of ours
+        target = (ME, mine.slot)
+        if mine.alive and not any(a.target == target for _w, a in out):
+            on_it = next((a for _v, a in best if a.target == target), None)
+            if on_it is not None:
+                out.append((w["other_target"], on_it))
     moves = set(unit.mon.moves)
     guards = sorted(moves & PROTECTING)
     if guards:
         base = w["protect_threatened"] if _most_threatened(state) is unit else w["protect"]
-        out.append((base / 3 ** unit.protect_streak, Action(unit.side, unit.slot, "move", guards[0])))
+        out.append((base * w["repeat_protect"] ** unit.protect_streak, Action(unit.side, unit.slot, "move", guards[0])))
     big = _biggest_threat(state, unit)
     if "fakeout" in moves and unit.fresh:
         for mine in (state.unit(ME, 0), state.unit(ME, 1)):
@@ -1028,8 +1181,11 @@ def _plausible_actions(state: TurnState, unit: Unit) -> list[tuple[float, Action
     for move in _STATUS_PLAYS:
         if move in moves and big is not None:
             out.append((w["status"], Action(unit.side, unit.slot, "move", move, big)))
-    if _opponent_bench(state) > 0:
+    if can_switch:
         out.append((w["switch"], Action(unit.side, unit.slot, "switch_unknown")))
+    if not out:  # no known damaging or support play: any known move, rather than an invented pass
+        for move in unit.mon.moves:
+            out += [(0.2, a) for a in _move_actions(state, unit, move)]
     return out
 
 
@@ -1065,8 +1221,10 @@ def opponent_scenarios(state: TurnState, limit: int = 6) -> list[Scenario]:
     best = {u.slot: _best_attacks(state, u) for u in live}
     idle = {u.slot: Action(OPP, u.slot, "pass") for u in opp}
     joint = {a.slot: a for a in _joint_attack(state, live, best) if a}
-    first = (joint.get(0) or idle[0], joint.get(1) or idle[1])
     per_unit = [_plausible_actions(state, u) for u in opp]
+    # a living Pokémon without a damaging option in the joint attack takes its most likely action, never a pass
+    top = {u.slot: max(per_unit[u.slot], key=lambda wa: wa[0])[1] for u in opp if u.alive and per_unit[u.slot]}
+    first = (joint.get(0) or top.get(0) or idle[0], joint.get(1) or top.get(1) or idle[1])
     pairs = []
     for w0, a0 in per_unit[0]:
         for w1, a1 in per_unit[1]:
@@ -1260,16 +1418,54 @@ def _switch_risk(state: TurnState, option: Option) -> float:
 # ------------------------------------------------------------------ analysis
 
 @dataclass
+class MemberOutcome:
+    """One team member's fate in one cell, over the completed samples."""
+    member: str  # stable identity, e.g. "me:amoonguss" (see member_id)
+    name: str
+    side: str
+    role: str  # "on the field" | "came in" | "switched out"
+    present: int = 0  # samples in which it took part
+    fainted: int = 0  # samples in which it fainted this turn
+    hp: list[int] = field(default_factory=list)  # % of max HP at the end, survivors only
+
+    @property
+    def label(self) -> str:
+        return ("your " if self.side == ME else "") + self.name
+
+
+@dataclass
 class Cell:
-    """One of our pairs against one opponent scenario, over many samples."""
+    """One of our pairs against one opponent scenario. Counts are over the
+    COMPLETED samples (the denominator); a cell with zero completed samples is
+    unavailable, never "no risk"."""
     pair_id: str
     sid: str
-    samples: int
+    requested: int
+    completed: int
     order: list[str]  # the most common sequence of executed actions
-    ko: dict[str, float]  # unit label -> chance it faints this turn
-    hp_end: dict[str, tuple[int, int, int]]  # unit label -> (p10, median, p90) % of max HP when it survives
-    notes: dict[str, float]  # event text -> share of samples
+    members: dict[str, MemberOutcome]
+    notes: dict[str, int]  # event text -> number of samples
     unresolved: list[str]
+    partial: list[str] = field(default_factory=list)  # why the outcome is only partly modelled
+
+    @property
+    def samples(self) -> int:
+        return self.completed
+
+    @property
+    def support(self) -> str:
+        if self.completed == 0:
+            return "unavailable"
+        return "partial" if self.partial or self.completed < self.requested else "supported"
+
+    def faint_rate(self, member: str) -> float | None:
+        outcome = self.members.get(member)
+        return None if outcome is None or not outcome.present else outcome.fainted / outcome.present
+
+    @property
+    def ko(self) -> dict[str, float]:
+        """member id -> sampled faint frequency (members that took part)."""
+        return {m: o.fainted / o.present for m, o in self.members.items() if o.present}
 
 
 @dataclass
@@ -1281,6 +1477,7 @@ class Analysis:
     complete: bool
     reason: str = ""
     unresolved: list[str] = field(default_factory=list)
+    rollouts: int = 0
 
     def cell(self, pair_id: str, sid: str) -> Cell | None:
         return self.cells.get((pair_id, sid))
@@ -1291,39 +1488,53 @@ def _label(unit: Unit) -> str:
 
 
 def run_cell(state: TurnState, ours: tuple[Action, Action], scenario: Scenario, samples: int, seed: int,
-             pair_id: str) -> Cell:
+             pair_id: str, deadline: float | None = None) -> Cell:
     oracle = RandomOracle(seed)
-    kos: dict[str, int] = {}
-    hp: dict[str, list[int]] = {}
+    members: dict[str, MemberOutcome] = {}
     notes: dict[str, int] = {}
     orders: dict[tuple[str, ...], int] = {}
     unresolved: set[str] = set(scenario.assumptions)
-    for index in range(samples):
+    partial: set[str] = set()
+    starters = {u.member for u in state.units.values() if u.mon is not None}
+    partial.update(turn_partials(state, (*ours, *scenario.actions)))
+    completed = 0
+    for _index in range(samples):
+        if deadline is not None and time.monotonic() > deadline:
+            break
         trace = simulate(state, ours, scenario.actions, oracle)
+        completed += 1
         orders[tuple(trace.order)] = orders.get(tuple(trace.order), 0) + 1
         unresolved.update(trace.unresolved)
         for event in trace.events:
             if event.kind in ("redirect", "blocked", "fail", "miss", "immune", "skip", "unknown") or \
                     (event.kind == "effect" and ("Focus Sash" in event.text or "flinch" in event.text)):
                 notes[event.text] = notes.get(event.text, 0) + 1
-        # Everyone on the field when the turn ends, including our Pokémon that switched in this turn
-        # (they take the hits aimed at their slot). Pokémon that switched out are safe and not listed;
-        # an unknown opponent switch-in cannot be scored.
+            if event.kind == "unknown":
+                partial.add(event.text.split(": ", 1)[-1] if "not modelled" in event.text else event.text)
+        # Every member that took part: whoever stands on the field at the end (including a switch-in that
+        # fainted after entering) and whoever switched out (safe, with its own HP). An unidentified
+        # opponent switch-in cannot be scored and makes the cell partial.
+        seen = []
         for unit in trace.state.units.values():
             if unit.mon is None:
+                if unit.unknown:
+                    partial.add("an unidentified opponent switch-in")
                 continue
-            label = _label(unit)
-            if unit.mon.hp <= 0:
-                kos[label] = kos.get(label, 0) + 1
-            else:  # HP of the survivors only
-                hp.setdefault(label, []).append(round(100 * unit.mon.hp / max(1, unit.mon.max_hp)))
-    pct = {}
-    for label, values in hp.items():
-        values.sort()
-        pct[label] = (values[len(values) // 10], values[len(values) // 2], values[(len(values) * 9) // 10])
+            role = "on the field" if unit.member in starters else "came in"
+            seen.append((unit.member, unit.mon, unit.side, role))
+        for member, mon in trace.state.left_field.items():
+            seen.append((member, mon, member.split(":", 1)[0], "switched out"))
+        for member, mon, side, role in seen:
+            outcome = members.setdefault(member, MemberOutcome(member, mon.name, side, role))
+            outcome.present += 1
+            if mon.hp <= 0:
+                outcome.fainted += 1
+            else:
+                outcome.hp.append(round(100 * mon.hp / max(1, mon.max_hp)))
+    for outcome in members.values():
+        outcome.hp.sort()
     order = list(max(orders.items(), key=lambda kv: kv[1])[0]) if orders else []  # the most common sequence
-    return Cell(pair_id, scenario.sid, samples, order, {k: v / samples for k, v in kos.items()}, pct,
-                {k: v / samples for k, v in notes.items()}, sorted(unresolved))
+    return Cell(pair_id, scenario.sid, samples, completed, order, members, notes, sorted(unresolved), sorted(partial))
 
 
 def analyze(state: TurnState, options: dict[int, list[Option]], *, max_candidates: int = 6, max_scenarios: int = 6,
@@ -1345,55 +1556,71 @@ def analyze(state: TurnState, options: dict[int, list[Option]], *, max_candidate
             if time.monotonic() > deadline:
                 complete, reason = False, f"stopped at the {budget:.1f}s analysis budget"
                 break
-            cells[(pair_id, scenario.sid)] = run_cell(state, ours, scenario, samples, seed, pair_id)
+            cell = run_cell(state, ours, scenario, samples, seed, pair_id, deadline)
+            cells[(pair_id, scenario.sid)] = cell
+            if cell.completed < cell.requested:
+                complete, reason = False, f"stopped at the {budget:.1f}s analysis budget"
+                break
         if not complete:
             break
     return Analysis(pairs, scenarios, cells, round(time.monotonic() - started, 3), complete, reason,
-                    list(state.unresolved))
+                    list(state.unresolved), sum(c.completed for c in cells.values()))
 
 
 # ------------------------------------------------------------------ text for the model
 
-def _pct(p: float) -> str:
-    return f"{round(100 * p)}%"
+def _count(k: int, n: int) -> str:
+    return f"{k}/{n}"
 
 
 def cell_text(cell: Cell, state: TurnState) -> str:
-    on_field = {_label(u) for u in state.units.values() if u.mon is not None}
-    came_in = lambda label: "" if label in on_field else " (after switching in)"
-    they = [f"{label} {_pct(p)}" for label, p in cell.ko.items() if not label.startswith("your ") and p > 0]
-    you = [f"{label[5:]}{came_in(label)} {_pct(p)}" for label, p in cell.ko.items() if label.startswith("your ") and p > 0]
+    if cell.completed == 0:
+        return "NOT ANALYSED (no completed samples)"
+    n = cell.completed
     parts = [" > ".join(cell.order) or "no actions"]
-    parts.append("they faint: " + (", ".join(they) or "none"))
-    parts.append("you faint: " + (", ".join(you) or "none"))
+    role = {"came in": " (came in)", "switched out": " (switched out)", "on the field": ""}
+    they = [f"{o.name}{role[o.role]} {_count(o.fainted, o.present)}" for o in cell.members.values()
+            if o.side == OPP and o.fainted]
+    you = [f"{o.name}{role[o.role]} {_count(o.fainted, o.present)}" for o in cell.members.values()
+           if o.side == ME and o.fainted]
+    unseen = " seen" if cell.support == "partial" else ""
+    parts.append("they faint: " + (", ".join(they) or f"none{unseen}"))
+    parts.append("you faint: " + (", ".join(you) or f"none{unseen}"))
+    start = {u.member: round(100 * u.mon.hp / u.mon.max_hp) for u in state.units.values() if u.mon is not None}
+    start.update({member_id(ME, m): round(100 * m.hp / m.max_hp) for m in state.bench.values()})
     survivors = []
-    start = {(_label(u)): round(100 * u.mon.hp / u.mon.max_hp) for u in state.units.values() if u.mon is not None}
-    start.update({"your " + m.name: round(100 * m.hp / m.max_hp) for m in state.bench.values()})
-    for label, (lo, mid, hi) in cell.hp_end.items():
-        if abs(mid - start.get(label, 100)) < 3 and hi - lo < 8:
+    for o in cell.members.values():
+        if not o.hp or o.role == "switched out":
+            continue
+        lo, mid, hi = o.hp[len(o.hp) // 10], o.hp[len(o.hp) // 2], o.hp[(len(o.hp) * 9) // 10]
+        if abs(mid - start.get(o.member, 100)) < 3 and hi - lo < 8:
             continue  # unchanged
         tail = f" ({lo}-{hi})" if hi - lo >= 8 else ""
-        survivors.append(f"{label}{came_in(label)} {mid}%{tail}"
-                         + (" if it survives" if cell.ko.get(label, 0) >= 0.05 else ""))
+        alive = f" in {len(o.hp)}/{o.present} alive" if len(o.hp) < o.present else ""
+        survivors.append(f"{o.label}{role[o.role]} {mid}%{tail}{alive}")
     if survivors:
-        parts.append("HP after: " + ", ".join(survivors))
-    shown = [f"{text}{'' if share >= 0.99 else f' ({_pct(share)})'}" for text, share in
+        parts.append("HP if alive (median): " + ", ".join(survivors))
+    shown = [f"{text}{'' if count >= n else f' ({count}/{n})'}" for text, count in
              sorted(cell.notes.items(), key=lambda kv: -kv[1])
-             if "speed tie" not in text and "fainted first" not in text][:3]
+             if "speed tie" not in text and "fainted first" not in text and "not modelled" not in text][:3]
     if shown:
         parts.append("; ".join(shown))
+    if cell.support == "partial":
+        why = cell.partial[:2] + ([f"only {n} of {cell.requested} samples"] if n < cell.requested else [])
+        parts.append("PARTIAL: " + "; ".join(why))
     return " | ".join(parts)
 
 
 def evaluate_pair(state: TurnState, first: Option, second: Option, scenarios: list[Scenario], *, samples: int = 32,
-                  seed: int = 7, pair_id: str = "YOURS") -> list[Cell]:
-    """Analyse one more pair (e.g. the model's own pick) against the same scenarios."""
+                  seed: int = 7, pair_id: str = "YOURS", deadline: float | None = None) -> list[Cell]:
+    """Analyse one more pair (e.g. the model's own pick) against the given scenarios."""
     ours = (action_from_option(first, 0), action_from_option(second, 1))
-    return [run_cell(state, ours, scenario, samples, seed, pair_id) for scenario in scenarios]
+    return [run_cell(state, ours, scenario, samples, seed, pair_id, deadline) for scenario in scenarios]
 
 
 def pair_lines(pair_id: str, label: str, first: Option, second: Option, cells: list[Cell], state: TurnState) -> list[str]:
-    """One line per distinct outcome: plans that play out identically share a line ("S1, S2, S5: ...")."""
+    """One line per distinct rendered outcome: plans that READ the same share a line
+    ("S1, S2, S5: ..."). The raw cells stay separate in the analysis and the trace."""
     lines = [f"  {pair_id} {first.id}+{second.id} ({label}): {_pair_text(first)}; {_pair_text(second)}"]
     grouped: dict[str, list[str]] = {}
     for cell in cells:
@@ -1402,58 +1629,62 @@ def pair_lines(pair_id: str, label: str, first: Option, second: Option, cells: l
     return lines
 
 
-def is_difficult(analysis: Analysis, our_risk: float = 0.3) -> bool:
-    """A turn worth a second look: one of ours can faint in some plan, or a
-    redirection changes targets, or the analysis was cut short."""
-    if not analysis.complete:
-        return True
-    for cell in analysis.cells.values():
-        if any(label.startswith("your ") and p >= our_risk for label, p in cell.ko.items()):
-            return True
-        if any("redirected" in text for text in cell.notes):
-            return True
-    return False
+def our_worst(cells: list[Cell]) -> tuple[float, str]:
+    """Highest sampled faint frequency of one of our members across these cells, and the plan."""
+    worst, where = 0.0, ""
+    for cell in cells:
+        for member, outcome in cell.members.items():
+            if outcome.side == ME and outcome.present and outcome.fainted / outcome.present > worst:
+                worst, where = outcome.fainted / outcome.present, cell.sid
+    return worst, where
 
 
 def robust_pair(analysis: Analysis) -> tuple[Option, Option] | None:
-    """For the deterministic fallback only: the analysed pair whose worst plan
-    is best (their expected faints minus ours). Not shown to the model."""
-    best, best_key = None, None
+    """For the deterministic fallback only: among pairs analysed against EVERY
+    plan with all samples completed (fully supported ones first), the pair whose
+    worst plan is best (their faint frequency minus ours). Missing or partial
+    cells never count as zero risk. Not shown to the model."""
+    candidates = []
     for pair_id, _label, first, second in analysis.pairs:
         if first.extra.get("ineffective") or second.extra.get("ineffective"):
             continue
-        scores = []
-        for scenario in analysis.scenarios:
-            cell = analysis.cell(pair_id, scenario.sid)
-            if cell is None:
-                continue
-            theirs = sum(p for label, p in cell.ko.items() if not label.startswith("your "))
-            ours = sum(p for label, p in cell.ko.items() if label.startswith("your "))
-            scores.append(theirs - ours)
-        if not scores:
+        cells = [analysis.cell(pair_id, sc.sid) for sc in analysis.scenarios]
+        if not cells or any(c is None or c.completed < c.requested or c.completed == 0 for c in cells):
             continue
-        key = (min(scores), sum(scores) / len(scores))
-        if best_key is None or key > best_key:
-            best, best_key = (first, second), key
-    return best
+        scores = []
+        for cell in cells:
+            theirs = sum(o.fainted / o.present for o in cell.members.values() if o.side == OPP and o.present)
+            ours = sum(o.fainted / o.present for o in cell.members.values() if o.side == ME and o.present)
+            scores.append(theirs - ours)
+        supported = all(c.support == "supported" for c in cells)
+        candidates.append(((supported, min(scores), sum(scores) / len(scores)), (first, second)))
+    if not candidates:
+        return None
+    return max(candidates, key=lambda c: c[0])[1]
 
 
 def analysis_lines(analysis: Analysis, state: TurnState) -> list[str]:
     if not analysis.scenarios or not analysis.pairs:
         return []
-    samples = next(iter(analysis.cells.values())).samples if analysis.cells else 0
+    samples = max((c.requested for c in analysis.cells.values()), default=0)
     lines = [f"SCENARIO CHECK (code plays this one turn for {len(analysis.pairs)} of your pairs against "
-             f"{len(analysis.scenarios)} opponent plans; {samples} samples each over damage rolls, accuracy, Protect "
-             "odds, speed ties and flinches; no critical hits; opponent sets from the draft; the plans are NOT "
-             "weighted: the opponent's choice is unknown):"]
+             f"{len(analysis.scenarios)} opponent plans, {samples} samples each over damage rolls, accuracy, Protect "
+             "odds, speed ties, flinches and hit counts; no critical hits; opponent sets from the draft. Counts like "
+             "29/32 are how often it happened in the samples, not certainties: 0/32 is not impossible and 32/32 is "
+             "not guaranteed. HP is the median for the samples in which that Pokémon is still alive. The plans are "
+             "NOT weighted: the opponent's choice is unknown; PARTIAL marks outcomes with effects code does not "
+             "model):"]
     lines.append("Opponent plans:")
     for scenario in analysis.scenarios:
         extra = f" [{'; '.join(scenario.assumptions)}]" if scenario.assumptions else ""
         lines.append(f"  {scenario.sid} {scenario.label}: {_with_label(state, scenario.actions)}{extra}")
-    lines.append("Your pairs (order is the sequence of actions that happen; % = share of samples):")
+    lines.append("Your pairs (order = the most common sequence of actions):")
     for pair_id, label, first, second in analysis.pairs:
         cells = [c for c in (analysis.cell(pair_id, s.sid) for s in analysis.scenarios) if c is not None]
+        missing = [s.sid for s in analysis.scenarios if analysis.cell(pair_id, s.sid) is None]
         lines += pair_lines(pair_id, label, first, second, cells, state)
+        if missing:
+            lines.append(f"    {', '.join(missing)}: NOT ANALYSED (time budget)")
     unresolved = sorted({u for c in analysis.cells.values() for u in c.unresolved} | set(analysis.unresolved))
     if unresolved:
         lines.append("Not modelled / unknown: " + "; ".join(unresolved[:6]))
@@ -1466,11 +1697,20 @@ def _pair_text(option: Option) -> str:
     return option.text.split(" [", 1)[0].split(" => ", 1)[0]
 
 
+def cell_record(cell: Cell) -> dict:
+    return {"requested": cell.requested, "completed": cell.completed, "support": cell.support, "partial": cell.partial,
+            "order": cell.order, "unresolved": cell.unresolved,
+            "members": {m: {"name": o.name, "side": o.side, "role": o.role, "present": o.present,
+                            "fainted": o.fainted, "hp_survivors": o.hp} for m, o in cell.members.items()},
+            "notes": cell.notes}
+
+
 def summary_for_log(analysis: Analysis) -> dict:
     return {
         "seconds": analysis.seconds, "complete": analysis.complete, "reason": analysis.reason,
+        "rollouts": analysis.rollouts,
         "scenarios": [{"sid": s.sid, "label": s.label,
                        "actions": [(a.kind, a.move_id, a.target) for a in s.actions]} for s in analysis.scenarios],
         "pairs": [{"pair": p, "label": label, "slot_0": a.id, "slot_1": b.id} for p, label, a, b in analysis.pairs],
-        "cells": {f"{k[0]}/{k[1]}": {"order": c.order, "ko": c.ko, "notes": c.notes} for k, c in analysis.cells.items()},
+        "cells": {f"{k[0]}/{k[1]}": cell_record(c) for k, c in analysis.cells.items()},
     }

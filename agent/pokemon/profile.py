@@ -56,12 +56,27 @@ class Profile:
 
 
 # v3 revisions: 3.0 = first build (30 games vs v2 on 2026-11-30: 18-12);
-# 3.1 = switch-ins reported in the scenario check, 6 opponent plans from PLAN_WEIGHTS.
+# 3.1 = switch-ins reported in the scenario check, 6 opponent plans from PLAN_WEIGHTS;
+# 3.2 = stable member identity, Choice-lock/Encore-respecting opponent plans,
+#       per-hit multi-hit resolution, sample counts and PARTIAL flags, targeted
+#       review triggers (docs/v3_2.md).
 PROFILES = {
     "v2": Profile("v2", "v2", revision="2"),
-    "v3": Profile("v3", "v3", revision="3.1", typed_annotations=True, scenarios="active", review_unanalyzed=True, plan=True,
+    "v3": Profile("v3", "v3", revision="3.2", typed_annotations=True, scenarios="active", review_unanalyzed=True, plan=True,
                   draft_context=True, preview_context=True, memory_evidence=True, temporal_memory=True),
 }
+# Ablations of the current v3 (prepared, not run: each needs its own budget and fresh games).
+# Same code; one switch each. prompts/v3b = v2's draft and Team Preview prompts + v3's battle prompts.
+_V3 = PROFILES["v3"]
+PROFILES.update({
+    "v3-noscenarios": Profile(**{**_V3.__dict__, "name": "v3-noscenarios", "revision": "3.2-noscenarios",
+                                 "scenarios": "off", "review_unanalyzed": False}),
+    "v3-noreview": Profile(**{**_V3.__dict__, "name": "v3-noreview", "revision": "3.2-noreview",
+                              "review_unanalyzed": False}),
+    "v3-battleonly": Profile(**{**_V3.__dict__, "name": "v3-battleonly", "revision": "3.2-battleonly",
+                                "prompt_version": "v3b", "plan": False, "draft_context": False,
+                                "preview_context": False}),
+})
 
 
 def get_profile(name: str | None) -> Profile:

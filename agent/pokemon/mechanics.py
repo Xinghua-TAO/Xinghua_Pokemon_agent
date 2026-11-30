@@ -41,6 +41,12 @@ SELF_BOOSTS = {
     "dracometeor": {"spa": -2}, "overheat": {"spa": -2}, "makeitrain": {"spa": -1},
     "scaleshot": {"def": -1, "spe": 1}, "leafstorm": {"spa": -2}, "superpower": {"atk": -1, "def": -1},
 }
+# Chance to inflict a status after a hit: (chance %, status or a choice of statuses).
+SECONDARY_STATUS = {
+    "flareblitz": (10, "brn"), "heatwave": (10, "brn"), "scald": (30, "brn"), "sludgebomb": (30, "psn"),
+    "poisonjab": (30, "psn"), "thunderbolt": (10, "par"), "icebeam": (10, "frz"), "freezedry": (10, "frz"),
+    "direclaw": (50, ("psn", "par", "slp")), "triattack": (20, ("brn", "par", "frz")), "nuzzle": (100, "par"),
+}
 FLINCH = {"fakeout": 100, "rockslide": 30, "iciclecrash": 30, "ironhead": 30, "airslash": 30, "headbutt": 30,
           "darkpulse": 20, "zenheadbutt": 20, "upperhand": 100}
 RECOIL = {"flareblitz": 0.33, "wavecrash": 0.33, "bravebird": 0.33, "woodhammer": 0.33, "doubleedge": 0.33,
@@ -152,6 +158,23 @@ def block_reason(user: Mon, move_id: str, target: Mon, target_ally: Mon | None, 
     if move_id == "taunt" and target.ability == "oblivious":
         return f"{target.name}'s Oblivious blocks Taunt"
     return status_immunity(move_id, target, fld, from_foe=target_is_foe)
+
+
+def secondary_status_immune(status: str, target: Mon, fld: Field) -> bool:
+    """A status from a move's side effect does not stick (type, ability, terrain, existing status)."""
+    if target.status and target.status not in ("", "fnt"):
+        return True
+    if status == "brn":
+        return has_type(target, "FIRE") or target.ability in ("waterveil", "waterbubble", "thermalexchange")
+    if status == "par":
+        return has_type(target, "ELECTRIC") or target.ability == "limber"
+    if status in ("psn", "tox"):
+        return has_type(target, "POISON") or has_type(target, "STEEL") or target.ability == "immunity"
+    if status == "frz":
+        return has_type(target, "ICE") or fld.weather == "sun"
+    if status == "slp" and target.ability in ("insomnia", "vitalspirit", "sweetveil"):
+        return True
+    return grounded(target) and fld.terrain == "misty"
 
 
 def flinch_blocked(target: Mon) -> str | None:

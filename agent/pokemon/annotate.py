@@ -84,6 +84,20 @@ def _faster_threats(state: TurnState, slot: int, move_id: str) -> list[str]:
     return out
 
 
+def _moves_before(state: TurnState, target, user, move_id: str) -> list[str]:
+    """Target's moves that would execute before ``user``'s ``move_id`` this turn."""
+    pri = priority(user, move_id, state.field)
+    spe = speed(user, state.sides[ME], state.field)
+    out = []
+    for move in ([target.choice_lock] if target.choice_lock else target.mon.moves):
+        their_pri = priority(target.mon, move, state.field)
+        their_spe = speed(target.mon, state.sides[target.side], state.field)
+        faster = (their_spe < spe) if state.field.trick_room else (their_spe > spe)
+        if their_pri > pri or (their_pri == pri and (faster or their_spe == spe)):
+            out.append(_name(move) + (" (speed tie)" if their_pri == pri and their_spe == spe else ""))
+    return out
+
+
 def order_text(state: TurnState, slot: int, move_id: str) -> str:
     """Where this move falls in the turn: its priority, who it beats at equal
     priority (Speed, Tailwind, Trick Room), and which opponent moves of higher
@@ -155,13 +169,22 @@ def annotate_v3(options: dict[int, list[Option]], facts: BattleFacts, state: Tur
                 option.extra.update(score=-10.0, ineffective=reason)
                 continue
             if move_id == "encore" and target_unit is not None and target_unit.alive:
-                if not target_unit.last_move:
-                    option.text += f" => INEFFECTIVE: {target_unit.name} has not used a move yet (Encore fails)"
-                    option.extra.update(score=-10.0, ineffective="no move to repeat")
-                    continue
-                notes.append(f"locks {target_unit.name} into {_name(target_unit.last_move)}, this turn too if it has "
-                             "not moved yet" + (" (its Mental Herb cures it)" if target_unit.mon.item == "mentalherb"
-                                                else ""))
+                herb = " (its Mental Herb cures it)" if target_unit.mon.item == "mentalherb" else ""
+                if target_unit.encore:
+                    notes.append(f"STRATEGIC_COST: {target_unit.name} is already locked into "
+                                 f"{_name(target_unit.encore)} by Encore")
+                elif target_unit.last_move:
+                    notes.append(f"locks {target_unit.name} into {_name(target_unit.last_move)}, this turn too if it "
+                                 f"has not moved yet{herb}")
+                else:
+                    first = _moves_before(state, target_unit, attacker, move_id)
+                    if not first:
+                        option.text += (f" => INEFFECTIVE: {target_unit.name} has not used a move yet and none of its "
+                                        f"moves can go before this Encore")
+                        option.extra.update(score=-10.0, ineffective="no move to repeat")
+                        continue
+                    notes.append(f"RISK: {target_unit.name} has not used a move yet: Encore works only if it moves "
+                                 f"first ({', '.join(first)}), then locks it into that move{herb}")
             if move_id == "trickroom" and state.field.trick_room:
                 notes.append("STRATEGIC_COST: Trick Room is already up; this ENDS it")
             if move_id in PROTECT_MOVES and unit.protect_streak > 0:
@@ -389,6 +412,9 @@ def threat_lines_v3(state: TurnState) -> list[str]:
             extras.append(f"Protected last turn: its next Protect works {round(100 / 3 ** foe.protect_streak)}%")
         if foe.choice_lock:
             extras.append(f"locked into {_name(foe.choice_lock)} (Choice item)")
+        if foe.encore:
+            ends = f", started turn {foe.encore_since}: lasts 3 turns" if foe.encore_since is not None else ""
+            extras.append(f"locked into {_name(foe.encore)} by Encore{ends}")
         redirect = sorted(set(foe.mon.moves) & REDIRECTION)
         if redirect:
             extras.append(f"can redirect single-target moves ({', '.join(_name(m) for m in redirect)})")

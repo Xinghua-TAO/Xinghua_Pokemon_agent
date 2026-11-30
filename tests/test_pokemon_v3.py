@@ -326,9 +326,10 @@ def test_switch_in_fate_is_reported():
     hit_it = scenario.Scenario("SX", "test", (scenario.Action("opp", 0, "move", "psychic", ("me", 1)),
                                               scenario.Action("opp", 1, "move", "headlongrush", ("me", 1))))
     cell = scenario.run_cell(turn, ours, hit_it, 16, 3, "P")
-    assert "your Amoonguss" in set(cell.ko) | set(cell.hp_end)
-    assert "your Iron Valiant" not in cell.ko  # it left the field: safe this turn
-    assert "after switching in" in scenario.cell_text(cell, turn)
+    assert cell.members["me:amoonguss"].role == "came in" and cell.members["me:amoonguss"].present == 16
+    left = cell.members["me:ironvaliant"]
+    assert left.role == "switched out" and left.fainted == 0 and left.hp == [5] * 16  # safe on the bench at 8/149
+    assert "(came in)" in scenario.cell_text(cell, turn)
 
 
 def test_opponent_plans_cover_fake_out_on_either_target_and_respect_the_limit():
@@ -461,7 +462,8 @@ def test_v3_trace_has_scenarios_summary_and_state_version(tmp_path):
     assert "SCENARIO CHECK" in record["view"] and record["scenarios"]["pairs"]
     assert record["decision_summary"]["principal_risk"] == "r"
     assert record["state_version"] == data["raw_state"]["state_version"]
-    assert record["chosen_was_analysed"] is True and record["review"] is None
+    assert record["chosen_was_analysed"] is True and record["chosen_assessed"] is True
+    assert not (record["review"] or {}).get("attempts")  # no second model call without a trigger
 
 
 def test_unanalysed_pick_on_a_difficult_turn_gets_one_review(tmp_path):
@@ -643,7 +645,7 @@ def test_versus_rows_carry_the_revision_and_the_report_can_filter(tmp_path, caps
     assert "v3 won 1 of 1" in capsys.readouterr().out
     assert versus_report.main([str(path)]) == 0
     assert "mix v3 revisions" in capsys.readouterr().out
-    assert PROFILES["v3"].revision == "3.1"
+    assert PROFILES["v3"].revision == "3.2"
 
 
 def test_scenario_env_switch_only_affects_v3(monkeypatch):
@@ -651,3 +653,273 @@ def test_scenario_env_switch_only_affects_v3(monkeypatch):
     assert get_profile("v3").scenarios == "off" and get_profile("v2").scenarios == "off"
     monkeypatch.setenv("POKEMON_SCENARIOS", "shadow")
     assert get_profile("v3").scenarios == "shadow"
+
+
+# ------------------------------------------------------------ revision 3.2 (instructions of 2026-11-30)
+
+class Fixed(scenario.RandomOracle):
+    """Deterministic: highest damage roll, every chance succeeds unless listed in ``fail``."""
+
+    def __init__(self, fail=()):
+        super().__init__(0)
+        self.fail = set(fail)
+
+    def roll(self, result, attacker, defender, move_id):
+        return result.hi
+
+    def chance(self, p, what, unit=None, target=None):
+        return what not in self.fail and p > 0
+
+    def tie(self, tied):
+        return tied[0]
+
+    def start_hp(self, unit):
+        return unit.hp_range[1]
+
+
+def small_state(mine, theirs, *, bench=(), opp_bench=(), fld=None):
+    units = {}
+    for side, mons in (("me", mine), ("opp", theirs)):
+        for slot in (0, 1):
+            m = mons[slot] if slot < len(mons) else None
+            units[(side, slot)] = scenario.Unit(side, slot, m, (m.hp, m.hp) if m else (0, 0))
+    return scenario.TurnState(units, fld or Field(), {"me": Side(), "opp": Side()},
+                              {species_key(m.species): m for m in bench}, {"me": 0, "opp": 0},
+                              opp_bench={species_key(m.species): m for m in opp_bench})
+
+
+def A(side, slot, kind="move", move="", target=None, species=""):
+    return scenario.Action(side, slot, kind, move, target, species)
+
+
+def test_switch_in_that_faints_is_scored_and_the_outgoing_member_keeps_its_state():
+    lucario, partner, attacker = mon("Lucario"), mon("Garchomp"), mon("Chien-Pao")
+    incoming = mon("Amoonguss")
+    incoming.hp = 1  # B enters at 1 HP and is knocked out by a guaranteed hit
+    lucario.hp = 50
+    state = small_state([lucario, partner], [attacker, mon("Incineroar")], bench=[incoming])
+    ours = (A("me", 0, "switch", species="amoonguss"), A("me", 1, "pass"))
+    theirs = (A("opp", 0, "move", "sacredsword", ("me", 0)), A("opp", 1, "pass"))
+    cell = scenario.run_cell(state, ours, scenario.Scenario("S", "t", theirs), 8, 1, "P")
+    came_in, left = cell.members["me:amoonguss"], cell.members["me:lucario"]
+    assert (came_in.role, came_in.present, came_in.fainted, came_in.hp) == ("came in", 8, 8, [])
+    assert (left.role, left.fainted, left.hp) == ("switched out", 0, [round(100 * 50 / lucario.max_hp)] * 8)
+    text = scenario.cell_text(cell, state)
+    assert "you faint: Amoonguss (came in) 8/8" in text
+    assert "Amoonguss" not in text.split("HP if alive")[-1] if "HP if alive" in text else True  # no invented HP
+    assert state.bench["amoonguss"].hp == 1 and lucario.hp == 50  # rollouts never touch the source state
+
+
+def test_surviving_switch_in_has_exact_hp_and_entry_effects_apply():
+    incineroar = mon("Incineroar")
+    state = small_state([mon("Lucario"), mon("Garchomp")], [mon("Chien-Pao"), mon("Iron Hands")], bench=[incineroar])
+    ours = (A("me", 0, "switch", species="incineroar"), A("me", 1, "pass"))
+    theirs = (A("opp", 0, "move", "iciclecrash", ("me", 0)), A("opp", 1, "pass"))
+    trace = scenario.simulate(state, ours, theirs, Fixed(fail={"flinch"}), sample_hp=False)
+    hit = next(e for e in trace.events if e.kind == "hit")
+    assert hit.target == "Incineroar" and trace.state.unit("me", 0).mon.hp == incineroar.max_hp - hit.hi
+    assert trace.state.unit("opp", 0).mon.boosts.get("atk") == -1  # Intimidate on entry, before the hit
+    assert state.bench["incineroar"].hp == incineroar.max_hp and state.unit("opp", 0).mon.boosts.get("atk", 0) == 0
+
+
+def test_simultaneous_switches_and_an_unidentified_replacement():
+    state = small_state([mon("Lucario"), mon("Garchomp")], [mon("Chien-Pao"), mon("Iron Hands")],
+                        bench=[mon("Amoonguss"), mon("Incineroar")])
+    ours = (A("me", 0, "switch", species="amoonguss"), A("me", 1, "switch", species="incineroar"))
+    theirs = (A("opp", 0, "switch_unknown"), A("opp", 1, "move", "closecombat", ("me", 1)))
+    cell = scenario.run_cell(state, ours, scenario.Scenario("S", "t", theirs), 4, 2, "P")
+    roles = {m: o.role for m, o in cell.members.items()}
+    assert roles["me:amoonguss"] == roles["me:incineroar"] == "came in"
+    assert roles["me:lucario"] == roles["me:garchomp"] == "switched out"
+    assert cell.support == "partial" and any("unidentified" in p for p in cell.partial)
+    assert "PARTIAL" in scenario.cell_text(cell, state)
+
+
+def test_choice_locked_and_encored_opponents_keep_their_lock_and_their_switch():
+    state = small_state([mon("Lucario"), mon("Garchomp")], [mon("Chi-Yu"), mon("Iron Hands")],
+                        opp_bench=[mon("Incineroar")])
+    state.fallen["opp"] = 0
+    chiyu = state.unit("opp", 0)
+    chiyu.choice_lock = "heatwave"  # damaging lock
+    acts = [a for _w, a in scenario._plausible_actions(state, chiyu)]
+    assert {a.move_id for a in acts if a.kind == "move"} == {"heatwave"} and any(a.kind == "switch_unknown" for a in acts)
+    chiyu.choice_lock = "snarl"
+    acts = [a for _w, a in scenario._plausible_actions(state, chiyu)]
+    assert {a.move_id for a in acts if a.kind == "move"} == {"snarl"}
+    hands = state.unit("opp", 1)
+    hands.encore = "fakeout"  # locked into a move that now fails: still the only move, switching allowed
+    acts = [a for _w, a in scenario._plausible_actions(state, hands)]
+    assert {a.move_id for a in acts if a.kind == "move"} == {"fakeout"}
+    assert {a.target for a in acts if a.kind == "move"} == {("me", 0), ("me", 1)}
+    assert any(a.kind == "switch_unknown" for a in acts) and not any(a.kind == "pass" for a in acts)
+    for plan in scenario.opponent_scenarios(state, 30):
+        assert plan.actions[1].move_id in ("fakeout", "") and plan.actions[0].move_id in ("snarl", "")
+    empty = small_state([mon("Lucario"), mon("Garchomp")], [mon("Chi-Yu")])
+    assert [a.kind for _w, a in scenario._plausible_actions(empty, empty.unit("opp", 1))] == ["pass"]
+
+
+def test_encore_reads_a_move_executed_earlier_in_the_turn():
+    hands, whimsicott = mon("Iron Hands"), mon("Scream Tail")  # Scream Tail's Encore is normal priority
+    state = small_state([whimsicott, mon("Garchomp")], [mon("Chien-Pao"), hands])
+    assert state.unit("opp", 1).last_move is None
+    ours = (A("me", 0, "move", "encore", ("opp", 0)), A("me", 1, "pass"))
+    theirs = (A("opp", 0, "move", "iciclecrash", ("me", 1)), A("opp", 1, "pass"))  # Chien-Pao is faster
+    trace = scenario.simulate(state, ours, theirs, Fixed(fail={"flinch"}), sample_hp=False)
+    assert trace.state.unit("opp", 0).encore == "iciclecrash"
+    assert any("locked into Icicle Crash by Encore" in e.text for e in trace.events)
+
+
+def test_encore_already_running_comes_from_the_log_and_ends_on_switch_or_end_event():
+    log = ["|switch|p1a: Iron Hands|Iron Hands, L50|100/100", "|turn|1", "|move|p1a: Iron Hands|Fake Out|p2a: X",
+           "|turn|2", "|-start|p1a: Iron Hands|Encore"]
+    facts = scenario.log_members(log)[("p1", "ironhands")]
+    assert (facts.encore, facts.encore_since) == ("fakeout", 2)
+    assert scenario.log_members(log + ["|-end|p1a: Iron Hands|Encore"])[("p1", "ironhands")].encore is None
+    assert scenario.log_members(log + ["|switch|p1a: Iron Hands|Iron Hands, L50|100/100"])[("p1", "ironhands")].encore is None
+    renamed = ["|switch|p1a: Lando|Landorus-Therian, L50|100/100", "|turn|1", "|move|p1a: Lando|U-turn|p2a: X"]
+    assert scenario.log_members(renamed)[("p1", "landorustherian")].last_move == "uturn"  # nickname -> species
+
+
+def test_encore_mental_herb_and_prankster_vs_dark():
+    hands = mon("Iron Hands")
+    hands.item = "mentalherb"
+    state = small_state([mon("Whimsicott"), mon("Garchomp")], [hands, mon("Incineroar")])
+    state.unit("opp", 0).last_move = "closecombat"
+    trace = scenario.simulate(state, (A("me", 0, "move", "encore", ("opp", 0)), A("me", 1, "pass")),
+                              (A("opp", 0, "pass"), A("opp", 1, "pass")), Fixed(), sample_hp=False)
+    assert any("Mental Herb cures Encore" in e.text for e in trace.events) and trace.state.unit("opp", 0).encore is None
+    state.unit("opp", 1).last_move = "flareblitz"
+    trace = scenario.simulate(state, (A("me", 0, "move", "encore", ("opp", 1)), A("me", 1, "pass")),
+                              (A("opp", 0, "pass"), A("opp", 1, "pass")), Fixed(), sample_hp=False)
+    assert any("Dark types" in e.text for e in trace.events)  # Prankster Encore fails on Dark-type Incineroar
+
+
+def test_encore_label_is_conditional_when_the_target_may_move_first():
+    from agent.pokemon.options import Option
+    from agent.pokemon.analysis import BattleFacts
+    state = small_state([mon("Scream Tail"), mon("Garchomp")], [mon("Chien-Pao"), mon("Incineroar")])
+    facts = BattleFacts([u.mon for u in (state.unit("me", 0), state.unit("me", 1))],
+                        [u.mon for u in (state.unit("opp", 0), state.unit("opp", 1))], Field(), Side(), Side(),
+                        [True, True], [True, True], [0, 0], [0, 0])
+    opts = {0: [Option("a1", "move", {"type": "move", "move_id": "encore", "target": 1}, "encore -> chienpao"),
+                Option("a2", "move", {"type": "move", "move_id": "encore", "target": 2}, "encore -> incineroar")],
+            1: [Option("b1", "pass", {"type": "pass"}, "pass")]}
+    annotate.annotate_v3(opts, facts, state)
+    assert "RISK" in opts[0][0].text and "moves first" in opts[0][0].text  # faster Chien-Pao may act first
+    assert "RISK" in opts[0][1].text  # Incineroar's Fake Out (+3) goes before a normal-priority Encore
+
+
+def test_good_as_gold_ignores_self_targeted_moves():
+    gholdengo = mon("Gholdengo")
+    assert mechanics.block_reason(gholdengo, "nastyplot", gholdengo, None, Field(), target_is_foe=False) is None
+
+
+def test_multi_hit_moves_resolve_hit_by_hit():
+    # Stamina: every hit raises Defense, so later hits do less
+    bax, archaludon = mon("Baxcalibur"), mon("Archaludon")
+    state = small_state([bax, mon("Garchomp")], [archaludon, mon("Incineroar")])
+    hits = []
+
+    class Spy(Fixed):
+        def roll_hit(self, result, attacker, defender, move_id, index):
+            hits.append(result.hi)
+            return result.hi
+
+        def hits(self, move_id, attacker, defender, default):
+            return 5
+
+    scenario.simulate(state, (A("me", 0, "move", "iciclespear", ("opp", 0)), A("me", 1, "pass")),
+                      (A("opp", 0, "pass"), A("opp", 1, "pass")), Spy(), sample_hp=False)
+    assert len(hits) == 5 and hits[0] > hits[1] > hits[2]
+    # Focus Sash stops only the first hit of a multi-hit move
+    garchomp = mon("Garchomp")  # Focus Sash; made fragile so one hit would KO it from full HP
+    garchomp.stats["hp"] = garchomp.hp = 30
+    state = small_state([mon("Baxcalibur"), mon("Incineroar")], [garchomp, mon("Amoonguss")])
+    trace = scenario.simulate(state, (A("me", 0, "move", "iciclespear", ("opp", 0)), A("me", 1, "pass")),
+                              (A("opp", 0, "pass"), A("opp", 1, "pass")), Spy(), sample_hp=False)
+    assert any("Focus Sash" in e.text for e in trace.events) and trace.state.unit("opp", 0).mon.hp == 0
+    # the attacker fainting from contact damage stops the sequence
+    urshifu = mon("Urshifu-Rapid-Strike")
+    urshifu.hp = 10
+    hits.clear()
+    state = small_state([urshifu, mon("Incineroar")], [mon("Amoonguss"), mon("Garchomp")])  # Rocky Helmet
+    trace = scenario.simulate(state, (A("me", 0, "move", "surgingstrikes", ("opp", 0)), A("me", 1, "pass")),
+                              (A("opp", 0, "pass"), A("opp", 1, "pass")), Spy(), sample_hp=False)
+    assert len(hits) == 1 and any(e.kind == "faint" and e.actor.startswith("Urshifu") for e in trace.events)
+
+
+def test_incomplete_analysis_is_never_zero_risk():
+    _data, _obs, _facts, options, turn = recorded("follow_me_moonblast")
+    analysis = scenario.analyze(turn, options, samples=8, budget=0.0)
+    assert scenario.robust_pair(analysis) is None  # nothing complete: the fallback must not trust it
+    lines = "\n".join(scenario.analysis_lines(analysis, turn))
+    assert "Partial analysis" in lines or not analysis.pairs
+    empty = scenario.Cell("P", "S", 32, 0, [], {}, {}, [])
+    assert empty.support == "unavailable" and "NOT ANALYSED" in scenario.cell_text(empty, turn)
+
+
+def test_counts_are_sampled_frequencies():
+    _data, _obs, _facts, options, turn = recorded("follow_me_moonblast")
+    analysis = scenario.analyze(turn, options, samples=16)
+    text = "\n".join(scenario.analysis_lines(analysis, turn))
+    assert "16/16" in text and "not certainties" in text and "%" not in text.split("Your pairs")[1].split("faint")[1][:12]
+
+
+class _Raises(Provider):
+    def __init__(self, first_answer):
+        super().__init__(battle=[first_answer])
+        self.n = 0
+
+    def complete_structured(self, messages, schema_name, schema, *, timeout=None):
+        self.n += 1
+        if self.n > 1:
+            from examples.llm.providers import ProviderError
+            raise ProviderError("simulated review failure")
+        return super().complete_structured(messages, schema_name, schema, timeout=timeout)
+
+
+def test_review_triggers_only_on_the_chosen_pair(tmp_path):
+    data, state = _battle()
+    # a safe, analysed pair: risk elsewhere in the table is no reason for a second call
+    agent = _v3_agent(Provider(battle=[("a2", "b7"), ("a2", "b7")]), tmp_path)
+    agent.opponent_preview = data["opponent_preview"]
+    agent.choose_action(state, _ctx())
+    record = agent.log.records[-1]
+    review = record["review"] or {}
+    if record["chosen_was_analysed"]:
+        assert not review.get("attempts") and not review.get("triggers")
+    # an option marked INEFFECTIVE in the chosen pair contradicts a verified rule: review
+    agent = _v3_agent(Provider(battle=[("a5", "b2"), ("a2", "b2")]), tmp_path)
+    agent.opponent_preview = data["opponent_preview"]
+    action = agent.choose_action(state, _ctx())
+    record = agent.log.records[-1]
+    assert any("INEFFECTIVE" in t for t in record["review"]["triggers"]) and record["review"]["attempts"]
+    assert getattr(action, "action", action)["slot_0"]["move_id"] == "reflect"  # the reviewed answer
+
+
+def test_review_failure_keeps_the_first_answer(tmp_path):
+    data, state = _battle()
+    agent = _v3_agent(_Raises(("a5", "b2")), tmp_path)  # Thunder Wave is INEFFECTIVE here: review, which fails
+    agent.opponent_preview = data["opponent_preview"]
+    action = agent.choose_action(state, _ctx())
+    record = agent.log.records[-1]
+    assert not record["fallback"] and record["review"]["triggers"]
+    payload = getattr(action, "action", action)
+    assert payload["slot_0"]["move_id"] == "thunderwave"  # first valid answer kept, no fallback
+
+
+def test_every_card_in_the_pool_is_classified_for_the_simulator():
+    from agent.pokemon import support
+    rows = support.matrix(CATALOG)
+    unsupported = [r for r in rows if r["support"] == "unsupported"]
+    assert not unsupported, f"classify these in agent/pokemon/support.py: {unsupported}"
+    assert {r["support"] for r in rows} <= {"supported", "partial"}
+
+
+def test_unmodelled_effects_that_change_the_turn_mark_the_cell_partial():
+    lando = mon("Landorus-Therian")
+    state = small_state([mon("Garchomp"), mon("Incineroar")], [lando, mon("Chien-Pao")])
+    cell = scenario.run_cell(state, (A("me", 0, "pass"), A("me", 1, "pass")),
+                             scenario.Scenario("S", "t", (A("opp", 0, "move", "uturn", ("me", 0)), A("opp", 1, "pass"))),
+                             4, 1, "P")
+    assert cell.support == "partial" and any("switch-out" in p for p in cell.partial)

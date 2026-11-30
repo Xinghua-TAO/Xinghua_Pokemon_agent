@@ -839,11 +839,13 @@ class PokemonAgent:
             self._note_plan("battle", obs.get("turn"), self.game_plan)
 
         analysed = {(a.id, b.id) for _p, _l, a, b in analysis.pairs} if analysis else set()
+        assessed = (first.id, second.id) in analysed or bool((review or {}).get("analysed_now"))
         self._record(context, f"turn {obs.get('turn')}", started, view, attempts, action, fallback, {
             "options": {o.id: o.text for n in (0, 1) for o in options[n]}, "fresh": fresh,
             "analysis_error": "; ".join(errors) or None, "state_version": (state.raw or {}).get("state_version"),
             "scenario_mode": mode, "scenarios": scenario.summary_for_log(analysis) if analysis else None,
             "chosen_was_analysed": (first.id, second.id) in analysed if analysis else None,
+            "chosen_assessed": assessed if analysis else None,
             "decision_summary": (answer or {}).get("decision_summary"), "plan_update": update or None,
             "review": {k: v for k, v in (review or {}).items() if k != "answer"} or None,
             "menu_removals": removed,
@@ -852,30 +854,76 @@ class PokemonAgent:
         return WithReasoning(action, reason) if reason else action
 
     def _review_v3(self, state: GameState, view: str, answer: dict, by_id: dict, analysis, turn_state, schema: dict,
-                   validate, left: float) -> dict | None:
-        """The model picked a pair the scenario check had not analysed, on a turn
-        where it matters: play its pair through the same plans and let it keep
-        or change its answer. Skipped when time is short; the first (valid)
-        answer stands if the review fails."""
+                   validate, left: float) -> dict:
+        """Look again only at evidence about the pair the model chose (rev 3.2):
+        1. it contains an option code marked INEFFECTIVE (contradicts a verified rule);
+        2. it was not in the scenario table: analyse it now, and ask again only if
+           that shows a real risk to one of ours;
+        3. a credible opponent response the table left out (the next-ranked plans)
+           would knock out one of ours that the shown plans did not.
+        Danger in other, unselected pairs is not a reason. The first valid answer
+        stands when time is short or the second call fails."""
+        started = time.monotonic()
+        deadline = started + max(0.0, left - REVIEW_MIN_LEFT / 2)  # analysis may use part of the spare time
         first, second = by_id[answer["slot_0"]], by_id[answer["slot_1"]]
-        if any((first.id, second.id) == (a.id, b.id) for _p, _l, a, b in analysis.pairs):
-            return None
-        if not scenario.is_difficult(analysis):
-            return {"skipped": "not a difficult turn"}
-        if left < REVIEW_MIN_LEFT or self._low_bank(state):
-            return {"skipped": f"too little time ({left:.1f}s left)"}
-        cells = scenario.evaluate_pair(turn_state, first, second, analysis.scenarios,
-                                       samples=self.profile.rollouts)
-        text = "\n".join([self.prompts.get("review", "Keep or change your choice."), "YOUR CHOICE, played through "
-                          "the same opponent plans:", *scenario.pair_lines("YOURS", "your pick", first, second, cells,
-                                                                             turn_state)])
+        info: dict = {"triggers": [], "analysed_now": False, "extra_plans": []}
+        shown = next((p for p, _l, a, b in analysis.pairs if (a.id, b.id) == (first.id, second.id)), None)
+        cells = [analysis.cell(shown, sc.sid) for sc in analysis.scenarios] if shown else []
+        cells = [c for c in cells if c is not None]
+        for option in (first, second):
+            if option.extra.get("ineffective"):
+                info["triggers"].append(f"chose {option.id}, marked INEFFECTIVE: {option.extra['ineffective']}")
+        if shown is None:
+            if time.monotonic() < deadline:
+                cells = scenario.evaluate_pair(turn_state, first, second, analysis.scenarios,
+                                               samples=self.profile.rollouts, deadline=deadline)
+                info["analysed_now"] = True
+                worst, where = scenario.our_worst(cells)
+                if worst >= 0.3:
+                    info["triggers"].append(f"unanalysed pick: one of yours faints in {where} "
+                                            f"({round(100 * worst)}% of samples)")
+            else:
+                info["unassessed"] = "no time to analyse the chosen pair"
+        extra_cells = []
+        if cells and time.monotonic() < deadline:
+            ranked = scenario.opponent_scenarios(turn_state, len(analysis.scenarios) + 2)
+            extra = ranked[len(analysis.scenarios):]
+            if extra:
+                extra_cells = scenario.evaluate_pair(turn_state, first, second, extra,
+                                                     samples=self.profile.rollouts, deadline=deadline)
+                info["extra_plans"] = [f"{sc.sid} {sc.label}" for sc in extra]
+                shown_worst, _ = scenario.our_worst(cells)
+                extra_worst, where = scenario.our_worst(extra_cells)
+                if extra_worst >= 0.5 and extra_worst - shown_worst >= 0.3:
+                    info["triggers"].append(f"an omitted opponent response ({where}) knocks out one of yours in "
+                                            f"{round(100 * extra_worst)}% of samples")
+        info["analysis_seconds"] = round(time.monotonic() - started, 3)
+        if not info["triggers"]:
+            return info
+        remaining = left - (time.monotonic() - started)
+        if remaining < REVIEW_MIN_LEFT or self._low_bank(state):
+            info["skipped"] = f"triggered but too little time ({remaining:.1f}s left)"
+            return info
+        lines = [self.prompts.get("review", "Keep or change your choice."), "WHY THIS LOOK: " + "; ".join(info["triggers"])]
+        if cells:
+            lines += ["YOUR CHOICE against the plans shown:",
+                      *scenario.pair_lines("YOURS", "your pick", first, second, cells, turn_state)]
+        if extra_cells:
+            extra = scenario.opponent_scenarios(turn_state, len(analysis.scenarios) + 2)[len(analysis.scenarios):]
+            lines += ["Opponent plans not in the table:",
+                      *[f"  {sc.sid} {sc.label}: {scenario._with_label(turn_state, sc.actions)}" for sc in extra],
+                      "YOUR CHOICE against them:",
+                      *scenario.pair_lines("YOURS", "your pick", first, second, extra_cells, turn_state)[1:]]
+        text = "\n".join(lines)
         messages = [{"role": "system", "content": self.prompts["battle"]}, {"role": "user", "content": view},
                     {"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)},
                     {"role": "user", "content": text}]
         first_provider, retry = self._providers_for(state)
         second_answer, attempts = self._ask("doubles_turn", self.prompts["battle"], view, schema, validate,
-                                            max(0.0, left - 1.0), provider=first_provider,
+                                            max(0.0, remaining - 1.0), provider=first_provider,
                                             retry_provider=retry, request_timeout=TURN_REQUEST, messages=messages)
-        return {"answer": second_answer, "attempts": attempts, "review_text": text,
-                "changed": bool(second_answer) and (second_answer.get("slot_0"), second_answer.get("slot_1")) !=
-                (answer.get("slot_0"), answer.get("slot_1"))}
+        info.update(answer=second_answer, attempts=attempts, review_text=text,
+                    seconds=round(time.monotonic() - started, 3),
+                    changed=bool(second_answer) and (second_answer.get("slot_0"), second_answer.get("slot_1")) !=
+                    (answer.get("slot_0"), answer.get("slot_1")))
+        return info

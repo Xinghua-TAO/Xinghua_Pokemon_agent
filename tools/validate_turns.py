@@ -122,6 +122,36 @@ class ReplayOracle(Oracle):
         lo, hi = unit.hp_range
         return (lo + hi) // 2
 
+    def roll_hit(self, result, attacker, defender, move_id, index):
+        """Hit ``index`` of a multi-hit move: its own damage line, checked against one hit's range."""
+        block = self._block(attacker)
+        side, name = self._key(defender)
+        lines = [line for line in (block or {}).get("lines", []) if line.startswith(f"|-damage|{side}")
+                 and line.split("|")[2].endswith(f": {name}") and "[from]" not in line]
+        if index >= len(lines):
+            self.skipped["hit without a damage line"] += 1
+            return 0
+        m = _HP.match(lines[index].split("|")[3])
+        after, total = (int(m.group(1)), int(m.group(2))) if m else (0, 100)
+        before = defender.mon.hp
+        if total == 100 and defender.side == OPP:
+            amount = max(0, round((100 * before / defender.mon.max_hp - after) / 100 * defender.mon.max_hp))
+            dealt, tolerance = 100 * before / defender.mon.max_hp - after, 1.5
+        else:
+            amount = before - after
+            dealt, tolerance = 100 * amount / defender.mon.max_hp, 0.5
+        lo, hi = 100 * result.lo / result.defender_max, 100 * result.hi / result.defender_max
+        crit = any(line.startswith(f"|-crit|{side}") for line in block["lines"])
+        if crit:
+            self.skipped["critical hit"] += 1
+        elif after == 0:
+            self.skipped["KO (damage capped by HP)"] += 1
+        else:
+            ok = lo - tolerance <= dealt <= hi + tolerance
+            self.checks.append((ok, f"{attacker.name} {move_id} hit {index + 1} -> {defender.name}: real "
+                                    f"{dealt:.1f}%, predicted {lo:.1f}-{hi:.1f}%"))
+        return max(0, min(amount, before))
+
     def hits(self, move_id, attacker, defender, default):
         block = self._block(attacker)
         side, name = self._key(defender)
@@ -147,6 +177,15 @@ class ReplayOracle(Oracle):
         if what == "wake":
             side, name = self._key(unit)
             return any(line.startswith(f"|-curestatus|{side}") and f": {name}|slp" in line for line in self.log.lines)
+        if what == "secondary status":  # did this hit leave the target with a status?
+            if target is None or block is None:
+                return False
+            side, name = self._key(target)
+            return any(line.startswith(f"|-status|{side}") and line.split("|")[2].endswith(f": {name}")
+                       for line in block["lines"])
+        if what == "thaw":
+            side, name = self._key(unit)
+            return any(line.startswith(f"|-curestatus|{side}") and f": {name}|frz" in line for line in self.log.lines)
         if what == "full paralysis":
             return self.log.cant.get(self._key(unit)) == "par"
         if what == "secondary":

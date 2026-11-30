@@ -1,0 +1,10 @@
+{
+ "name": "v3-next-vs-baselines",
+ "note": "Three experimental identities (instructions of 2026-11-30). Baselines are frozen from the code the user was running: commit ebf9f7d, clean working tree (checked with git status before freezing). V2_BASELINE is the v2 profile of that code, the same v2 that played experiment 1 and the tournament default. V3_BASELINE is revision 3.1. V3_HISTORICAL_3_0 is kept for reference only and is not scheduled.",
+ "builds": {
+  "V2_BASELINE": {"commit": "ebf9f7d", "profile": "v2", "role": "baseline", "note": "v2 profile (frozen views pinned by tests/fixtures/v2_golden.json)"},
+  "V3_BASELINE": {"commit": "ebf9f7d", "profile": "v3", "role": "baseline", "note": "revision 3.1, the version running before this task"},
+  "V3_HISTORICAL_3_0": {"commit": "f1c2a13", "profile": "v3", "role": "reference", "note": "revision 3.0 (experiment 1: 18-12 vs v2); not scheduled"},
+  "V3_NEXT": {"worktree": true, "profile": "v3", "role": "candidate", "note": "revision 3.2, this task"}
+ }
+}

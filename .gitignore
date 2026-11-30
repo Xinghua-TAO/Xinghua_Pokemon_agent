@@ -35,3 +35,7 @@ logs/
 
 # Per-opponent memory across games (tournament intel; agent/pokemon/memory.py)
 memory/
+
+# frozen agent builds (recreate with tools.agent_benchmark freeze; manifests are committed)
+bench/builds/
+bench/runs/
