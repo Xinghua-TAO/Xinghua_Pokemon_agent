@@ -116,6 +116,8 @@ def run(schedule_path: Path) -> int:
     print(f"schedule {schedule['name']} verified (hash {schedule['hash'][:12]}). Starting the runtime; create the "
           "Testing matches on the platform (both seats 'Mine (self-hosted)'). Ctrl+C stops it.")
     env = {**__import__("os").environ, "BENCH_SCHEDULE": str(schedule_path)}
+    # The platform's assignment listing took 23 s under load on 2026-11-30 (the SDK default wait is 10 s).
+    env.setdefault("ALTRUAGENT_TIMEOUT_SECONDS", "60")
     # The platform's agent login sometimes times out at startup; the runtime then exits at once. Retry a
     # startup failure (an exit within 90 s) up to 20 times, 30 s apart; a runtime that ran longer is not restarted.
     import time

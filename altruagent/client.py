@@ -98,6 +98,13 @@ class AltruAgentClient:
         self.control_url = control_url.rstrip("/")
         self.auth = auth
         self._access_token: str | None = None
+        # ALTRUAGENT_TIMEOUT_SECONDS raises the default wait for control-plane replies (e.g. a slow
+        # assignment listing under load); an explicit timeout= argument still wins.
+        if timeout == DEFAULT_TIMEOUT_SECONDS and os.environ.get("ALTRUAGENT_TIMEOUT_SECONDS"):
+            try:
+                timeout = float(os.environ["ALTRUAGENT_TIMEOUT_SECONDS"])
+            except ValueError:
+                pass
         self._http = httpx.Client(base_url=self.control_url, timeout=timeout, transport=transport)
 
     def __enter__(self) -> "AltruAgentClient":
