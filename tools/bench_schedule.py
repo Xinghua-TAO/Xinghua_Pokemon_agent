@@ -60,7 +60,7 @@ def _latest_manifest(label: str) -> dict:
     return json.loads(found[-1].read_text())
 
 
-def plan(name: str, seed: int, slots_per_matchup: int = 40) -> Path:
+def plan(name: str, seed: int, slots_per_matchup: int = 40, matchups: tuple[str, ...] = ("A", "B")) -> Path:
     path = BENCH / "schedules" / f"{name}.json"
     if path.exists():
         raise SystemExit(f"{path} exists: a frozen schedule is never overwritten")
@@ -71,7 +71,7 @@ def plan(name: str, seed: int, slots_per_matchup: int = 40) -> Path:
                          "revision": manifest.get("revision"), "source_sha256": manifest["source_sha256"]}
     rng = random.Random(seed)
     slots = []
-    for matchup in ("A", "B"):
+    for matchup in matchups:
         for next_first in (True, False):
             for _ in range(slots_per_matchup // 2):
                 slots.append({"matchup": matchup, "next_drafts_first": next_first,
@@ -92,7 +92,10 @@ def plan(name: str, seed: int, slots_per_matchup: int = 40) -> Path:
                      "are allowed within those limits and are measured, not equalised",
         "memory_policy": "empty cross-game memory for every game (self-play sends no opponent names; each game gets a "
                          "fresh directory); within-game history and plans as each build does them",
-        "slots": slots, "analysis_plan": ANALYSIS_PLAN,
+        "slots": slots,
+        "analysis_plan": {**ANALYSIS_PLAN, "comparisons": {m: ANALYSIS_PLAN["comparisons"][m] for m in matchups},
+                          "cap": f"{len(slots)} attempted slots in total ({slots_per_matchup} per comparison); the run is "
+                                 "not extended after seeing results"},
     }
     schedule["hash"] = schedule_hash(schedule)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -113,8 +116,18 @@ def run(schedule_path: Path) -> int:
     print(f"schedule {schedule['name']} verified (hash {schedule['hash'][:12]}). Starting the runtime; create the "
           "Testing matches on the platform (both seats 'Mine (self-hosted)'). Ctrl+C stops it.")
     env = {**__import__("os").environ, "BENCH_SCHEDULE": str(schedule_path)}
-    return subprocess.call([sys.executable, "-u", "-m", "agent", "--match", "--agent", "tools.bench_agent"], cwd=ROOT,
-                           env=env)
+    # The platform's agent login sometimes times out at startup; the runtime then exits at once. Retry a
+    # startup failure (an exit within 90 s) up to 20 times, 30 s apart; a runtime that ran longer is not restarted.
+    import time
+    for attempt in range(1, 21):
+        started = time.monotonic()
+        code = subprocess.call([sys.executable, "-u", "-m", "agent", "--match", "--agent", "tools.bench_agent"],
+                               cwd=ROOT, env=env)
+        if code == 0 or time.monotonic() - started > 90:
+            return code
+        print(f"runtime exited at startup (code {code}, attempt {attempt}/20); retrying in 30 s", flush=True)
+        time.sleep(30)
+    return code
 
 
 # ------------------------------------------------------------------ report
@@ -202,7 +215,7 @@ def report(schedule_path: Path) -> int:
     print(f"\n{'comparison':28s} {'W-D-L':9s} {'score':6s} {'valid':6s} {'95% CI':13s} {'97.5% LB':9s} "
           f"{'superior?':9s} {'timeouts':8s} {'p95 turn s':10s} {'tokens/game':12s}")
     out = {}
-    for matchup in ("A", "B"):
+    for matchup in schedule["analysis_plan"]["comparisons"]:
         part = [g for g in games if g["matchup"] == matchup]
         title = schedule["analysis_plan"]["comparisons"][matchup]
         if not part:
@@ -229,8 +242,10 @@ def report(schedule_path: Path) -> int:
                         "superior": lo > 0.5, "binomial_p_decisive": _binomial_two_sided(w, decisive),
                         "stratum_balanced_mean": sum(stratum_means) / len(stratum_means),
                         "strata": {k: len(v) for k, v in strata.items()}}
-    both = all(out.get(m, {}).get("superior") for m in ("A", "B"))
-    print(f"\nSuperior to BOTH baselines (prespecified rule): {'YES' if both else 'not established'}")
+    planned = list(schedule["analysis_plan"]["comparisons"])
+    both = all(out.get(m, {}).get("superior") for m in planned)
+    print(f"\nSuperior to {'BOTH baselines' if len(planned) > 1 else 'the baseline'} (prespecified rule): "
+          f"{'YES' if both else 'not established'}")
     for matchup, res in out.items():
         print(f"  {matchup}: sensitivity: exact binomial p (decisive games) {res['binomial_p_decisive']:.3f}; "
               f"stratum-balanced mean {res['stratum_balanced_mean']:.3f}; strata {res['strata']}")
@@ -285,6 +300,7 @@ def add_commands(sub) -> None:
     p.add_argument("--name", required=True)
     p.add_argument("--seed", type=int, default=20261130)
     p.add_argument("--slots-per-matchup", type=int, default=40)
+    p.add_argument("--matchups", default="A,B", help="A = V3_NEXT vs V3_BASELINE, B = V3_NEXT vs V2_BASELINE")
     p = sub.add_parser("run")
     p.add_argument("--schedule", type=Path, required=True)
     p = sub.add_parser("report")
@@ -293,7 +309,7 @@ def add_commands(sub) -> None:
 
 def dispatch(args) -> int:
     if args.command == "plan":
-        plan(args.name, args.seed, args.slots_per_matchup)
+        plan(args.name, args.seed, args.slots_per_matchup, tuple(m.strip() for m in args.matchups.split(",")))
         return 0
     if args.command == "run":
         return run(args.schedule)

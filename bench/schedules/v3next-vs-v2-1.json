@@ -1,0 +1,298 @@
+{
+ "name": "v3next-vs-v2-1",
+ "created_at": "2026-12-01T00:46:42+00:00",
+ "seed": 20261201,
+ "design": "stratified randomization: the platform draws each game's card pool and cannot replay pools or seeds, so this is not a mirrored experiment. Each slot fixes the matchup and whether V3_NEXT drafts first; the wrapper assigns builds to seats from the actual first drafter.",
+ "builds": {
+  "V3_NEXT": {
+   "build_id": "V3_NEXT-23f300fb3edc",
+   "profile": "v3",
+   "revision": "3.2",
+   "source_sha256": "23f300fb3edcae6dbe232b3af3d8b09e3b5a10cfbf8ede2293a0f6c8d33a95cb"
+  },
+  "V3_BASELINE": {
+   "build_id": "V3_BASELINE-db18163ea408",
+   "profile": "v3",
+   "revision": "3.1",
+   "source_sha256": "db18163ea408f07aee43c986f26d498c9e3ca9ba05c3195e494ba76d24cf098b"
+  },
+  "V2_BASELINE": {
+   "build_id": "V2_BASELINE-db18163ea408",
+   "profile": "v2",
+   "revision": "2",
+   "source_sha256": "db18163ea408f07aee43c986f26d498c9e3ca9ba05c3195e494ba76d24cf098b"
+  }
+ },
+ "matchups": {
+  "A": {
+   "candidate": "V3_NEXT",
+   "baseline": "V3_BASELINE"
+  },
+  "B": {
+   "candidate": "V3_NEXT",
+   "baseline": "V2_BASELINE"
+  }
+ },
+ "resources": "same model and per-phase settings for every build (.env, recorded in each manifest), the platform's deadlines and bank, the runtime's own concurrency; extra model calls by a build are allowed within those limits and are measured, not equalised",
+ "memory_policy": "empty cross-game memory for every game (self-play sends no opponent names; each game gets a fresh directory); within-game history and plans as each build does them",
+ "slots": [
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 1
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 2
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 3
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 4
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 5
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 6
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 7
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 8
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 9
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 10
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 11
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 12
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 13
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 14
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 15
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 16
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 17
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 18
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 19
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 20
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 21
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 22
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 23
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 24
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 25
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 26
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 27
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 28
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 29
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 30
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 31
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 32
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 33
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 34
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 35
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 36
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 37
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": false,
+   "stratum": "B-NEXT second",
+   "slot": 38
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 39
+  },
+  {
+   "matchup": "B",
+   "next_drafts_first": true,
+   "stratum": "B-NEXT first",
+   "slot": 40
+  }
+ ],
+ "analysis_plan": {
+  "primary_outcome": "V3_NEXT's official match score per game: win 1, draw 0.5, loss 0",
+  "comparisons": {
+   "B": "V3_NEXT vs V2_BASELINE"
+  },
+  "superiority_rule": "for each comparison, the one-sided 97.5% lower confidence bound of the mean score, from a bootstrap stratified by draft order (10,000 resamples within strata), must exceed 0.5. Superiority to both baselines requires both bounds above 0.5 (two one-sided 2.5% tests, familywise error at most 5% by construction). Chosen before any outcome.",
+  "sensitivity": [
+   "exact two-sided binomial test on decisive games",
+   "stratum-balanced mean (mean of the two draft-order stratum means)",
+   "all valid games including any outside the planned strata"
+  ],
+  "valid_game": "an official result is known for the game (from either seat); a session whose two seats report conflicting results or builds is a data problem: listed, not scored",
+  "failures": "crashes, illegal actions, timeouts and bank exhaustion count by the official result",
+  "unresolved": "games cancelled without an official result are unresolved (not draws); they count toward the cap and are reported; no replacement slots",
+  "cap": "40 attempted slots in total (40 per comparison); the run is not extended after seeing results",
+  "not_a_claim": "failing the rule means improvement is not established; it does not show equality or non-inferiority. A pilot that guides new code becomes development data."
+ },
+ "hash": "83e871137243dcaf63b4f3c1d70bfb38db398da436cba3397f789dafd1414062"
+}
