@@ -5,12 +5,22 @@ No network: the LLM is a fake that returns scripted answers.
 
 import json
 
+import pytest
+
 from altruagent import DecisionContext, GameState, WithReasoning
 from agent.agent import GameRouter, create_agent
 from agent.pokemon.agent import PokemonAgent
 from agent.pokemon.cards import CardBook, format_card, species_key
 from agent.pokemon.options import build_slot_options, combo_error, fallback_choice, partner_immune
 from examples.llm.providers import ProviderError
+
+
+@pytest.fixture(autouse=True)
+def _v2_agent(monkeypatch):
+    """These tests describe the v2 agent; v3 (revision 3.2) is the default since 2026-12-02."""
+    monkeypatch.setenv("POKEMON_AGENT", "v2")
+    monkeypatch.delenv("POKEMON_VERSUS", raising=False)
+
 
 LANDO = {"species": "landorustherian", "name": "Landorus", "types": ["GROUND", "FLYING"],
          "ability": "intimidate", "item": "choicescarf", "current_hp_fraction": 1.0}

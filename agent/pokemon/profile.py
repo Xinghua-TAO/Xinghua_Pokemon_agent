@@ -4,7 +4,8 @@ Both versions share the runtime, the legal menus, the damage calculator, the
 traces and the deadline handling. A profile only switches what differs, so a
 v2-vs-v3 match compares exactly these behaviours:
 
-  v2  prompts/v2, the per-option facts of 2026-11-25 (tests pin its views).
+  v2  prompts/v2, the per-option facts of 2026-11-25 (tests pin its views);
+      the default until 2026-12-02, now POKEMON_AGENT=v2.
   v3  prompts/v3 and docs/v3.md: typed annotations (INEFFECTIVE / RISK /
       STRATEGIC_COST / UNKNOWN) instead of blanket WARNING rules, conditional
       KO wording, priority-aware order, a one-turn scenario analysis of whole
@@ -21,7 +22,7 @@ Which profile plays:
                                      tournament games and against named
                                      opponents (they get POKEMON_AGENT / v2).
   POKEMON_AGENT=v3                   every game of this process
-  (nothing set)                      v2, the baseline
+  (nothing set)                      v3 (revision 3.2) since 2026-12-02; v2 before
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from dataclasses import dataclass
 AGENT_ENV = "POKEMON_AGENT"
 VERSUS_ENV = "POKEMON_VERSUS"
 SCENARIO_ENV = "POKEMON_SCENARIOS"  # v3 only: active (default) | shadow | off
-DEFAULT_PROFILE = "v2"
+DEFAULT_PROFILE = "v3"  # revision 3.2 since 2026-12-02 (beat v2 21-11 in the frozen benchmark); POKEMON_AGENT=v2 restores v2
 
 
 @dataclass(frozen=True)

@@ -40,7 +40,7 @@ def _context(raw: dict, seat: int) -> DecisionContext:
 def _agent(capture: _Capture, tmp: Path, **kwargs) -> PokemonAgent:
     return PokemonAgent(provider=False, log=capture, book=CardBook(catalog_path=tmp / "catalog.json"),
                         verbose=False, use_clock=False, memory_dir=tmp, reflect=False, teambuild=False, ab=False,
-                        **kwargs)
+                        **{"profile": "v2", **kwargs})
 
 
 def snapshots(**kwargs) -> dict:

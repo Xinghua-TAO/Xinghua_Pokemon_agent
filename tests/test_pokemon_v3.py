@@ -563,14 +563,14 @@ def test_parallel_saves_do_not_lose_games(tmp_path):
 
 # ------------------------------------------------------------ versions and versus mode
 
-def test_v2_is_the_default_and_v3_is_opt_in(monkeypatch):
+def test_v3_is_the_default_and_v2_is_one_setting_away(monkeypatch):
     monkeypatch.delenv("POKEMON_AGENT", raising=False)
     monkeypatch.delenv("POKEMON_VERSUS", raising=False)
     agent = PokemonAgent(False, log=Log(), verbose=False, reflect=False)
-    assert agent.profile.name == "v2" and agent.prompt_version == "v2"
-    monkeypatch.setenv("POKEMON_AGENT", "v3")
+    assert agent.profile.name == "v3" and agent.profile.revision == "3.2" and agent.prompt_version == "v3"
+    monkeypatch.setenv("POKEMON_AGENT", "v2")
     agent = PokemonAgent(False, log=Log(), verbose=False, reflect=False)
-    assert agent.profile.name == "v3" and agent.prompt_version == "v3" and "review" in agent.prompts
+    assert agent.profile.name == "v2" and agent.prompt_version == "v2"
     assert PROFILES["v2"].scenarios == "off" and not PROFILES["v2"].typed_annotations
 
 
@@ -604,13 +604,13 @@ def test_versus_mode_never_applies_to_tournament_or_named_opponents(monkeypatch,
         agent = PokemonAgent(False, log=Log(), book=CardBook(), verbose=False, use_clock=False, reflect=False,
                              memory_dir=tmp_path, ab=False, teambuild=False)
         agent.choose_action(state, context)
-        assert agent.profile.name == "v2" and agent.versus is None
+        assert agent.profile.name == "v3" and agent.versus is None  # the default, never a versus split
     named = DecisionContext(session_id="n", tournament_id=None, game_type="pokemon_vgc_doubles_draft", agent_id="me",
                             seat_position=0, opponents=("Rival Team",))
     agent = PokemonAgent(False, log=Log(), book=CardBook(), verbose=False, use_clock=False, reflect=False,
                          memory_dir=tmp_path, ab=False, teambuild=False)
     agent.choose_action(state, named)
-    assert agent.profile.name == "v2"
+    assert agent.profile.name == "v3"
 
 
 def test_versus_report_counts_games_for_the_candidate(tmp_path, capsys):

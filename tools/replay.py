@@ -9,7 +9,7 @@ seconds instead of playing live matches.
     python -m tools.replay logs/raw/<file>.jsonl --no-llm        # code fallback only, free
     python -m tools.replay logs/raw/<file>.jsonl --show-view     # also print what the LLM reads
     python -m tools.replay logs/raw/<file>.jsonl --phase moving --limit 3
-    python -m tools.replay logs/raw/<file>.jsonl --profile v3     # the v3 agent (default: v2 / POKEMON_AGENT)
+    python -m tools.replay logs/raw/<file>.jsonl --profile v3     # the v3 agent (default: POKEMON_AGENT, else v3)
 
 Traces go to logs/replay/ (not logs/decisions/).
 """
@@ -51,7 +51,7 @@ def main() -> None:
     parser.add_argument("--phase", choices=["draft", "team_preview", "moving"], help="only print this phase")
     parser.add_argument("--limit", type=int, default=0, help="stop after N printed decisions")
     parser.add_argument("--opponent", default="", help="pretend the opponent has this name (uses logs/replay_memory/)")
-    parser.add_argument("--profile", default=None, help="agent version: v2 or v3 (default: POKEMON_AGENT or v2)")
+    parser.add_argument("--profile", default=None, help="agent version: v2 or v3 (default: POKEMON_AGENT, else v3)")
     args = parser.parse_args()
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 

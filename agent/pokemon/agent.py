@@ -212,7 +212,7 @@ class PokemonAgent:
         }
         if self.versus and (context.tournament_id or name):
             # Versus mode is for our own self-play tests only: a tournament game, or any game against a
-            # named opponent, keeps the normal version (POKEMON_AGENT, default v2).
+            # named opponent, keeps the normal version (POKEMON_AGENT, default v3).
             self.versus = None
         if self.versus:
             self._set_profile(versus_profile(self.versus, context.session_id, context.seat_position, context.agent_id))

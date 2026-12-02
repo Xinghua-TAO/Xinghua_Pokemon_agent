@@ -1,3 +1,4 @@
+import pytest
 """Tests for per-opponent memory (agent/pokemon/memory.py) and the end-of-game hook."""
 
 from types import SimpleNamespace
@@ -8,6 +9,14 @@ from agent.agent import GameRouter
 from agent.pokemon.agent import PokemonAgent
 from agent.pokemon.cards import CardBook
 from agent.pokemon.memory import OpponentMemory, file_key, history_lines, parse_battle
+
+
+@pytest.fixture(autouse=True)
+def _v2_agent(monkeypatch):
+    """These tests describe the v2 agent; v3 (revision 3.2) is the default since 2026-12-02."""
+    monkeypatch.setenv("POKEMON_AGENT", "v2")
+    monkeypatch.delenv("POKEMON_VERSUS", raising=False)
+
 
 LOG = [
     "|switch|p1a: Incineroar|Incineroar, L50, M|100/100",
