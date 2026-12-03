@@ -848,8 +848,9 @@ def _multi_hit(state: TurnState, unit: Unit, target: Unit, move_id: str, spread:
     """Resolve a multi-hit move one hit at a time, as the simulator does: each
     hit has its own damage roll and sees the state the previous hits left
     (Stamina's Defense boost, Multiscale only at full HP, Focus Sash/Sturdy only
-    from full HP, Rocky Helmet / Rough Skin per contact hit, the target or the
-    attacker fainting part-way). Returns (total damage, contact damage applied)."""
+    from full HP, Rocky Helmet / Rough Skin per contact hit, a Sitrus Berry
+    eaten between hits, the target or the attacker fainting part-way).
+    Returns (total damage, contact damage applied)."""
     total = 0
     for index in range(count):
         if target.mon.hp <= 0 or not unit.alive:
@@ -872,6 +873,8 @@ def _multi_hit(state: TurnState, unit: Unit, target: Unit, move_id: str, spread:
         total += amount
         if target.mon.hp > 0 and target.mon.ability == "stamina":
             target.mon.boosts["def"] = min(6, target.mon.boosts.get("def", 0) + 1)
+        if target.mon.hp > 0:  # a Sitrus Berry is eaten after the hit that crosses half HP, not after the move
+            _check_berry(target, events)
         if contact and unit.alive:
             recoil = (unit.mon.max_hp // 6 if target.mon.item == "rockyhelmet" else 0) + \
                 (unit.mon.max_hp // 8 if target.mon.ability in ("roughskin", "ironbarbs") else 0)

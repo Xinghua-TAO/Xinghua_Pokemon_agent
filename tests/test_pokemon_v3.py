@@ -848,6 +848,30 @@ def test_multi_hit_moves_resolve_hit_by_hit():
     assert len(hits) == 1 and any(e.kind == "faint" and e.actor.startswith("Urshifu") for e in trace.events)
 
 
+def test_sitrus_berry_activates_between_hits_of_a_multi_hit_move():
+    # recorded game 967c4053 turn 6: Scale Shot took Cresselia to 47%, the Sitrus Berry healed it to 72%
+    # before hit 2. Here 4 hits of 15% from 55%: eaten after hit 1, so Cresselia survives
+    # (eating it only after the move would have let the 4th hit KO it).
+    cresselia = mon("Cresselia", item="sitrusberry")
+    top = cresselia.max_hp
+    start, per_hit = top * 55 // 100, top * 15 // 100
+    cresselia.hp = start
+
+    class FourHits(Fixed):
+        def roll_hit(self, result, attacker, defender, move_id, index):
+            return per_hit
+
+        def hits(self, move_id, attacker, defender, default):
+            return 4
+
+    state = small_state([mon("Dragonite"), mon("Iron Hands")], [cresselia, mon("Garchomp")])
+    trace = scenario.simulate(state, (A("me", 0, "move", "scaleshot", ("opp", 0)), A("me", 1, "pass")),
+                              (A("opp", 0, "pass"), A("opp", 1, "pass")), FourHits(), sample_hp=False)
+    after = trace.state.unit("opp", 0).mon
+    assert after.item == "" and any("Sitrus Berry" in e.text for e in trace.events)
+    assert after.hp == start - per_hit + top // 4 - 3 * per_hit
+
+
 def test_incomplete_analysis_is_never_zero_risk():
     _data, _obs, _facts, options, turn = recorded("follow_me_moonblast")
     analysis = scenario.analyze(turn, options, samples=8, budget=0.0)
