@@ -908,6 +908,28 @@ def test_review_failure_keeps_the_first_answer(tmp_path):
     assert payload["slot_0"]["move_id"] == "thunderwave"  # first valid answer kept, no fallback
 
 
+class _Reasons(Provider):
+    """Each battle answer carries its own public reason: 'reason 1', 'reason 2', ..."""
+
+    def complete_structured(self, messages, schema_name, schema, *, timeout=None):
+        answer = super().complete_structured(messages, schema_name, schema, timeout=timeout)
+        if schema_name == "doubles_turn":
+            answer["public_reason"] = f"reason {len(self.calls)}"
+        return answer
+
+
+def test_console_shows_the_reason_sent_with_a_reviewed_action(tmp_path, capsys):
+    data, state = _battle()
+    agent = PokemonAgent(_Reasons(battle=[("a5", "b2"), ("a2", "b2")]), log=Log(), book=CardBook(), verbose=True,
+                         use_clock=False, reflect=False, memory_dir=tmp_path, ab=False, teambuild=False, profile="v3")
+    agent.opponent_preview = data["opponent_preview"]  # Thunder Wave is INEFFECTIVE: the review picks Reflect
+    action = agent.choose_action(state, _ctx())
+    assert getattr(action, "action", action)["slot_0"]["move_id"] == "reflect"
+    assert action.reasoning_summary == "reason 2"
+    line = [l for l in capsys.readouterr().out.splitlines() if l.startswith("[pokemon] turn")][-1]
+    assert '"reflect"' in line and line.endswith("reason 2")  # not the first answer's 'reason 1'
+
+
 def test_every_card_in_the_pool_is_classified_for_the_simulator():
     from agent.pokemon import support
     rows = support.matrix(CATALOG)

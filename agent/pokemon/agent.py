@@ -383,7 +383,9 @@ class PokemonAgent:
         return None, attempts
 
     def _record(self, context: DecisionContext, phase: str, started: float, view: str, attempts: list,
-                action, fallback: bool, extra: dict | None = None) -> None:
+                action, fallback: bool, extra: dict | None = None, reason: str | None = None) -> None:
+        """Log one decision. ``reason``: the public reason sent with ``action``, when a later
+        step (the v3 review) replaced the answer in ``attempts``; else the last answer's is shown."""
         seconds = round(time.monotonic() - started, 2)
         provider = self.draft_provider if phase == "draft" else self.provider
         self.log.write(context, {
@@ -396,12 +398,13 @@ class PokemonAgent:
         if fallback and self.record is not None:
             self.record["fallbacks"] = self.record.get("fallbacks", 0) + 1
         if self.verbose:
-            reason = ""
-            for attempt in reversed(attempts):
-                answer = attempt.get("answer") or {}
-                if answer.get("public_reason"):
-                    reason = answer["public_reason"]
-                    break
+            if not reason:
+                reason = ""
+                for attempt in reversed(attempts):
+                    answer = attempt.get("answer") or {}
+                    if answer.get("public_reason"):
+                        reason = answer["public_reason"]
+                        break
             tag = "FALLBACK " if fallback else ""
             print(f"[pokemon] {phase}: {tag}{json.dumps(action, ensure_ascii=False)} ({seconds}s) {reason}", flush=True)
 
@@ -840,6 +843,7 @@ class PokemonAgent:
 
         analysed = {(a.id, b.id) for _p, _l, a, b in analysis.pairs} if analysis else set()
         assessed = (first.id, second.id) in analysed or bool((review or {}).get("analysed_now"))
+        reason = None if fallback else answer.get("public_reason")
         self._record(context, f"turn {obs.get('turn')}", started, view, attempts, action, fallback, {
             "options": {o.id: o.text for n in (0, 1) for o in options[n]}, "fresh": fresh,
             "analysis_error": "; ".join(errors) or None, "state_version": (state.raw or {}).get("state_version"),
@@ -849,8 +853,7 @@ class PokemonAgent:
             "decision_summary": (answer or {}).get("decision_summary"), "plan_update": update or None,
             "review": {k: v for k, v in (review or {}).items() if k != "answer"} or None,
             "menu_removals": removed,
-        })
-        reason = None if fallback else answer.get("public_reason")
+        }, reason=reason)
         return WithReasoning(action, reason) if reason else action
 
     def _review_v3(self, state: GameState, view: str, answer: dict, by_id: dict, analysis, turn_state, schema: dict,
